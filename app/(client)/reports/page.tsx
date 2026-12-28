@@ -105,6 +105,7 @@ import {
   reportMoneyPaymentsHref,
   reportMoneyTitle,
   type ReportMoneyTotals,
+  reportMoneyRefundedWhen,
 } from "@/lib/report-money";
 import {
   keptCents,
@@ -1445,6 +1446,7 @@ export default async function ReportsPage({
               rows={moneyRows}
               paymentsHref={reportMoneyPaymentsHref(slug)}
               expensesHref={reportMoneyExpensesHref(slug)}
+              refundedWhen={reportMoneyRefundedWhen(slug)}
             />
 
             {expenseCategoriesResult?.ok ? (

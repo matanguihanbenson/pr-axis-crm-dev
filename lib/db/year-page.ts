@@ -3,7 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { query, type Result } from "./result";
 import { readTaxPercent } from "./tax-set-aside";
-import { withoutRefunded } from "./payment-refunds";
+import { refundRuleReady } from "./payment-refunds";
+import { refundInPeriod } from "@/lib/refund-period";
 import { categoryLabel } from "@/lib/expense-shape";
 import {
   buildYearPageFacts,
@@ -14,6 +15,7 @@ import {
 type PaymentRow = {
   amount_cents: number | string;
   paid_on: string;
+  refunded_at?: string | null;
   invoice:
     | {
         contact_id: string | null;
@@ -63,21 +65,24 @@ export async function getYearPageFacts(
   year: YearPageYear,
   madeOn: string,
 ): Promise<Result<YearPageFacts>> {
+  const refundReady = await refundRuleReady(supabase);
   const [payments, expenses, invoices, leads, taxPercent] = await Promise.all([
-    query<PaymentRow[]>(async () => {
-      const request = await withoutRefunded(
-        supabase,
-        supabase
+    // One read carries both questions: what arrived this year, and what came
+    // back this year. A refund counts in its own day, not the payment's day.
+    query<PaymentRow[]>(() => {
+      const base = supabase
         .from("customer_invoice_payments")
         .select(
-          "amount_cents, paid_on, invoice:customer_invoices!inner(contact_id, currency, state, tenant_id, contact:contacts(name))",
+          `amount_cents, paid_on${refundReady ? ", refunded_at" : ""}, invoice:customer_invoices!inner(contact_id, currency, state, tenant_id, contact:contacts(name))`,
         )
         .eq("tenant_id", tenant.id)
-        .gte("paid_on", year.from)
-        .lte("paid_on", year.to)
-        .eq("invoice.tenant_id", tenant.id),
-      );
-      return request;
+        .eq("invoice.tenant_id", tenant.id);
+      const request = refundReady
+        ? base.or(
+            `and(paid_on.gte.${year.from},paid_on.lte.${year.to}),and(refunded_at.gte.${year.from}T00:00:00.000Z,refunded_at.lte.${year.to}T23:59:59.999Z)`,
+          )
+        : base.gte("paid_on", year.from).lte("paid_on", year.to);
+      return request.returns<PaymentRow[]>();
     }),
     query<ExpenseRow[]>(() =>
       supabase
@@ -114,6 +119,11 @@ export async function getYearPageFacts(
   if (!taxPercent.ok) return taxPercent;
 
   const currency = tenant.currency_code;
+  const refundedCents = payments.data.reduce((sum, row) => {
+    const code = (one(row.invoice)?.currency ?? "").trim().toUpperCase();
+    if (code !== (currency ?? "").toUpperCase()) return sum;
+    return refundInPeriod(row.refunded_at, year.from, year.to) ? sum + whole(row.amount_cents) : sum;
+  }, 0);
   const owedCents = invoices.data.reduce((sum, row) => {
     if ((row.currency ?? "").toUpperCase() !== (currency ?? "").toUpperCase()) return sum;
     const paid = (row.payments ?? []).reduce((total, payment) => total + whole(payment.amount_cents), 0);
@@ -126,6 +136,7 @@ export async function getYearPageFacts(
       businessName: tenant.business_name,
       yearLabel: year.label,
       currency,
+      refundedCents,
       payments: payments.data.map((row) => {
         const invoice = one(row.invoice);
         return {

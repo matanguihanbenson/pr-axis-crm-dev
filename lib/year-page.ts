@@ -13,6 +13,7 @@ export const YEAR_PAGE = {
   download: "Download the year",
   failed: "The page could not be made.",
   received: "Money received",
+  refunded: "Money refunded",
   spent: "Money spent",
   left: "What is left",
   tax: "Set aside for tax",
@@ -83,6 +84,8 @@ export type YearPageFacts = {
   yearLabel: string;
   currency: string | null;
   receivedCents: number;
+  /** Money that came back this year, on its refund day. */
+  refundedCents: number;
   spentCents: number;
   leftCents: number;
   taxPercent: number | null;
@@ -132,6 +135,7 @@ export function buildYearPageFacts(input: {
   businessName: string;
   yearLabel: string;
   currency: string | null;
+  refundedCents: number;
   payments: ReadonlyArray<YearPagePaymentRow>;
   expenses: ReadonlyArray<YearPageExpenseRow>;
   owedCents: number | string;
@@ -216,6 +220,7 @@ export function buildYearPageFacts(input: {
     yearLabel: input.yearLabel,
     currency,
     receivedCents,
+    refundedCents: whole(input.refundedCents),
     spentCents,
     leftCents: receivedCents - spentCents,
     taxPercent: input.taxPercent,
@@ -237,6 +242,9 @@ export function yearPageLines(facts: YearPageFacts): Array<{ label: string; valu
       label: YEAR_PAGE.received,
       value: facts.receivedCents > 0 ? money(facts.receivedCents) : YEAR_PAGE.nothing(facts.yearLabel),
     },
+    ...(facts.refundedCents > 0
+      ? [{ label: YEAR_PAGE.refunded, value: money(facts.refundedCents) }]
+      : []),
     {
       label: YEAR_PAGE.spent,
       value: facts.spentCents > 0 ? money(facts.spentCents) : YEAR_PAGE.noSpending(facts.yearLabel),

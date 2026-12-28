@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
+import { refundedLineWords } from "@/lib/refund-period";
 import {
   leftOverLine,
   moneyCountLine,
@@ -26,6 +27,7 @@ function StatLines({
   cents,
   currency,
   line,
+  extraLine,
   href,
   linkWords,
 }: {
@@ -33,6 +35,7 @@ function StatLines({
   cents: number;
   currency: string;
   line: string;
+  extraLine?: string | null;
   href?: string;
   linkWords?: string;
 }) {
@@ -43,6 +46,7 @@ function StatLines({
         <>
           {moneyWords(cents, currency)}
           <p className="mt-1 text-xs font-normal text-muted">{line}</p>
+          {extraLine ? <p className="text-xs font-normal text-muted">{extraLine}</p> : null}
           {href && linkWords ? <PressLink href={href}>{linkWords}</PressLink> : null}
         </>
       }
@@ -55,11 +59,13 @@ export function MoneySummaryCard({
   rows,
   paymentsHref,
   expensesHref,
+  refundedWhen,
 }: {
   title: string;
   rows: ReadonlyArray<ReportMoneyTotals>;
   paymentsHref: string;
   expensesHref: string;
+  refundedWhen: string;
 }) {
   return (
     <Card>
@@ -100,6 +106,7 @@ export function MoneySummaryCard({
                   cents={row.inCents}
                   currency={row.currency}
                   line={moneyCountLine(row.inCount, "payment")}
+                  extraLine={refundedLineWords(row.refundedCents, row.currency, refundedWhen)}
                   href={paymentsHref}
                   linkWords={REPORT_MONEY.paymentsLink}
                 />

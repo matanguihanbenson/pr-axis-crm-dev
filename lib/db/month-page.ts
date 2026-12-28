@@ -3,7 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Result } from "./result";
 import { query } from "./result";
-import { withoutRefunded } from "./payment-refunds";
+import { refundRuleReady } from "./payment-refunds";
+import { refundInPeriod } from "@/lib/refund-period";
 import { getTimeByClient } from "./reports-time-clients";
 import { readTaxPercent } from "./tax-set-aside";
 import {
@@ -24,6 +25,8 @@ type InvoiceRow = {
 
 type PaymentRow = {
   amount_cents: number | string;
+  paid_on: string;
+  refunded_at?: string | null;
   invoice:
     | {
         contact_id: string | null;
@@ -77,6 +80,7 @@ export async function getMonthPageFacts(
 ): Promise<Result<MonthPageFacts>> {
   const currency = tenant.currency_code;
   const instants = monthPageInstants(month, tenant.timezone ?? "Asia/Manila");
+  const refundReady = await refundRuleReady(supabase);
 
   const [invoices, payments, expenses, time, taxPercent] = await Promise.all([
     query<InvoiceRow[]>(() =>
@@ -87,20 +91,23 @@ export async function getMonthPageFacts(
         .gte("issue_date", month.from)
         .lte("issue_date", month.to),
     ),
-    query<PaymentRow[]>(async () => {
-      const request = await withoutRefunded(
-        supabase,
-        supabase
+        // One read carries both questions: what arrived this month, and what came
+    // back this month. A payment received in October and refunded in November
+    // is read here for November only.
+    query<PaymentRow[]>(() => {
+      const base = supabase
         .from("customer_invoice_payments")
         .select(
-          "amount_cents, invoice:customer_invoices!inner(contact_id, currency, state, tenant_id, contact:contacts(name))",
+          `amount_cents, paid_on${refundReady ? ", refunded_at" : ""}, invoice:customer_invoices!inner(contact_id, currency, state, tenant_id, contact:contacts(name))`,
         )
         .eq("tenant_id", tenant.id)
-        .gte("paid_on", month.from)
-        .lte("paid_on", month.to)
-        .eq("invoice.tenant_id", tenant.id),
-      );
-      return request;
+        .eq("invoice.tenant_id", tenant.id);
+      const request = refundReady
+        ? base.or(
+            `and(paid_on.gte.${month.from},paid_on.lte.${month.to}),and(refunded_at.gte.${month.from}T00:00:00.000Z,refunded_at.lte.${month.to}T23:59:59.999Z)`,
+          )
+        : base.gte("paid_on", month.from).lte("paid_on", month.to);
+      return request.returns<PaymentRow[]>();
     }),
     query<ExpenseRow[]>(() =>
       supabase
@@ -137,12 +144,16 @@ export async function getMonthPageFacts(
   }
 
   let receivedCents = 0;
+  let refundedCents = 0;
   const byClient = new Map<string, number>();
   for (const row of payments.data) {
     const invoice = one(row.invoice);
     if (!invoice || !SENT_OR_PAID.has(invoice.state) || !sameCurrency(invoice.currency, currency)) continue;
     const cents = whole(row.amount_cents);
     if (cents === 0) continue;
+    const backInMonth = refundInPeriod(row.refunded_at, month.from, month.to);
+    if (backInMonth) refundedCents += cents;
+    if (row.refunded_at || !(row.paid_on >= month.from && row.paid_on <= month.to)) continue;
     receivedCents += cents;
     const name = one(invoice.contact)?.name?.trim() || "";
     const key = invoice.contact_id ?? `none:${name}`;
@@ -178,6 +189,7 @@ export async function getMonthPageFacts(
       currency,
       invoicedCents,
       receivedCents,
+      refundedCents,
       owedCents,
       expensesCents,
       minutes: time.data.totalMinutes,

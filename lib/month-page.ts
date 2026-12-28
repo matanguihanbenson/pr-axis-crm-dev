@@ -10,6 +10,7 @@ export const MONTH_PAGE = {
   failed: "The page could not be made.",
   invoiced: "Money invoiced",
   received: "Money received",
+  refunded: "Money refunded",
   owed: "Still owed",
   expenses: "Expenses",
   hours: "Hours tracked",
@@ -90,6 +91,8 @@ export type MonthPageFacts = {
   currency: string | null;
   invoicedCents: number;
   receivedCents: number;
+  /** Money that came back in this month, on its refund day. */
+  refundedCents: number;
   owedCents: number;
   expensesCents: number;
   minutes: number;
@@ -124,6 +127,9 @@ export function monthPageLines(facts: MonthPageFacts): Array<{ label: string; va
   const lines: Array<{ label: string; value: string }> = [
     { label: MONTH_PAGE.invoiced, value: monthPageMoney(facts.invoicedCents, facts.currency) },
     { label: MONTH_PAGE.received, value: monthPageMoney(facts.receivedCents, facts.currency) },
+    ...(facts.refundedCents > 0
+      ? [{ label: MONTH_PAGE.refunded, value: monthPageMoney(facts.refundedCents, facts.currency) }]
+      : []),
     { label: MONTH_PAGE.owed, value: monthPageMoney(facts.owedCents, facts.currency) },
     { label: MONTH_PAGE.expenses, value: monthPageMoney(facts.expensesCents, facts.currency) },
     { label: MONTH_PAGE.hours, value: monthPageHoursWords(facts.minutes) },

@@ -14,6 +14,9 @@ export const REPORT_MONEY = {
   noExpenses: "No expenses recorded yet.",
   noActivity: "No payments or expenses in this range.",
   paymentsLink: "View payments",
+  refundedThisYear: "this year",
+  refundedThisMonth: "this month",
+  refundedInRange: "in this range",
   expensesLink: "View expenses",
 } as const;
 
@@ -34,6 +37,13 @@ export function leftOverLine(leftCents: number): string {
   return "";
 }
 
+/** "this year", "this month" or "in this range", for the refund line. */
+export function reportMoneyRefundedWhen(range: ReportRangeSlug): string {
+  if (range === "this-year") return REPORT_MONEY.refundedThisYear;
+  if (range === "this-month" || range === "last-month") return REPORT_MONEY.refundedThisMonth;
+  return REPORT_MONEY.refundedInRange;
+}
+
 export function moneyWords(cents: number, currency: string): string {
   return invoiceMoneyWords(Math.round(cents), currency);
 }
@@ -46,7 +56,11 @@ export type ReportMoneyRow = {
   outCount: number;
 };
 
-export type ReportMoneyTotals = ReportMoneyRow & { leftCents: number };
+export type ReportMoneyTotals = ReportMoneyRow & {
+  leftCents: number;
+  /** Money that came back in the range, counted on its refund day. */
+  refundedCents?: number;
+};
 
 type RawReportMoneyRow = {
   currency?: unknown;
