@@ -39,6 +39,9 @@ import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
 import { YearPageCard } from "@/components/client/reports/YearPageCard";
 import { ExpenseCategoriesCard } from "@/components/client/reports/ExpenseCategoriesCard";
+import { SpendingView } from "@/components/client/reports/SpendingView";
+import { SPENDING, buildSpending, isSpendingStretch } from "@/lib/report-spending";
+import { listExpenseMonthTotals } from "@/lib/db/expenses";
 import { getExpenseCategories } from "@/lib/db/report-expense-categories";
 import {
   REPORT_EXPENSE_CATEGORIES_DAYS,
@@ -1133,6 +1136,7 @@ export default async function ReportsPage({
     to?: string;
     showProjects?: string;
     showPeople?: string;
+    spend?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -1168,6 +1172,8 @@ export default async function ReportsPage({
   const features = await getEnabledFeatureKeys(tenant.id);
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
   const projectsOn = features.includes(featureKey("core_crm", "projects"));
+  const expensesOn = features.includes(featureKey("expenses", "expenses"));
+  const spendingStretch = isSpendingStretch(params.spend) ? params.spend : "this_month";
   const view =
     params.view === "clients"
       ? "clients"
@@ -1175,7 +1181,9 @@ export default async function ReportsPage({
         ? "owed"
         : params.view === "time" && projectsOn
           ? "time"
-          : "overview";
+          : params.view === "spending" && expensesOn && canSeeMoney(role)
+            ? "spending"
+            : "overview";
   const limit = owedLimit(params.show);
   const timeKey = z
     .enum(["this_week", "last_month", "custom"])
@@ -1426,6 +1434,29 @@ export default async function ReportsPage({
       />
     );
   }
+  const spendingResult =
+    view === "spending" ? await listExpenseMonthTotals(supabase, tenant.id) : null;
+  if (spendingResult && !spendingResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(spendingResult.error, {
+          tenantId: tenant.id,
+          module: "reports",
+        })}
+      />
+    );
+  }
+  const spending = spendingResult?.ok
+    ? buildSpending(
+        spendingResult.data.map((row) => ({
+          monthStart: row.spentOn,
+          category: row.category,
+          currency: row.currency,
+          amountCents: row.amountCents,
+        })),
+        { today, stretch: spendingStretch, currency: tenant.currency_code ?? null },
+      )
+    : null;
   const reminderMode = reminderModeResult?.ok ? reminderModeResult.data : "off";
   const canRemind = canWrite && reminderMode !== "off";
   const owedReminderResult =
@@ -1489,8 +1520,27 @@ export default async function ReportsPage({
                   },
                 ]
               : []),
+            ...(expensesOn && canSeeMoney(role)
+              ? [
+                  {
+                    value: "spending",
+                    label: SPENDING.tab,
+                    href: `/reports?range=${slug}&view=spending&spend=${spendingStretch}`,
+                    isActive: view === "spending",
+                  },
+                ]
+              : []),
           ]}
         />
+
+        {view === "spending" && spending ? (
+          <SpendingView
+            summary={spending}
+            stretch={spendingStretch}
+            currency={tenant.currency_code ?? null}
+            rangeSlug={slug}
+          />
+        ) : null}
 
         {view === "clients" && clientsResult?.ok ? (
           <ClientsTab data={clientsResult.data} currency={tenant.currency_code} />

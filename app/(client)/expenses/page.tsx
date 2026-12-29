@@ -48,6 +48,12 @@ import {
 } from "@/lib/expense-list";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { getServerSupabase } from "@/lib/supabase/server";
+import {
+  SPENDING_STRETCH_LABEL,
+  isSpendingStretch,
+  spendingMonths,
+  type SpendingStretch,
+} from "@/lib/report-spending";
 
 export const metadata: Metadata = { title: "Expenses" };
 export default async function ExpensesPage({
@@ -103,6 +109,11 @@ export default async function ExpensesPage({
       : null;
   const currency = tenant.currency_code ?? "USD";
   const today = todayIn(tenant.timezone ?? "Asia/Manila");
+  // A Reports row opens this page filtered to a category and a stretch.
+  const stretch: SpendingStretch | null = isSpendingStretch(params.range) ? params.range : null;
+  const stretchMonths = stretch ? spendingMonths(today, stretch) : null;
+  const spentFrom = stretchMonths ? `${stretchMonths.months[0]}-01` : undefined;
+  const spentTo = stretch ? today : undefined;
   const zoom = await Promise.all([
     listExpenses(supabase, tenant.id, {
       page,
@@ -111,6 +122,8 @@ export default async function ExpensesPage({
       category: categoryKey ?? undefined,
       search: searchQuery || undefined,
       today,
+      spentFrom,
+      spentTo,
     }),
     listExpenseMonthTotals(supabase, tenant.id),
     listExpenseTotals(supabase, tenant.id),
@@ -237,7 +250,9 @@ export default async function ExpensesPage({
             </Link>
           </p>
         ) : null}
-        <ExpenseShapeCard shape={shape} currency={tenant.currency_code ?? null} range={range} compareWords={compareWords} />
+        {!stretch || stretch === "this_month" ? (
+          <ExpenseShapeCard shape={shape} currency={tenant.currency_code ?? null} range={range} compareWords={compareWords} />
+        ) : null}
         {categoryKey ? (
           <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
             <span>
@@ -248,6 +263,19 @@ export default async function ExpensesPage({
               className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline"
             >
               clear the category
+            </Link>
+          </p>
+        ) : null}
+        {stretch ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+            <span>
+              Showing: <span className="font-semibold">{SPENDING_STRETCH_LABEL[stretch]}</span>
+            </span>
+            <Link
+              href={categoryKey ? `/expenses?category=${encodeURIComponent(categoryKey)}` : "/expenses"}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline"
+            >
+              clear the stretch
             </Link>
           </p>
         ) : null}

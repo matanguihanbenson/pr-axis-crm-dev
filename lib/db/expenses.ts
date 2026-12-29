@@ -112,6 +112,9 @@ export async function listExpenses(
     category?: string;
     search?: string;
     today?: string;
+    /** The first and last day of a stretch, both included. */
+    spentFrom?: string;
+    spentTo?: string;
   },
 ): Promise<Result<{ rows: Expense[]; total: number }>> {
   const page = Math.max(1, Math.floor(options.page));
@@ -128,6 +131,8 @@ export async function listExpenses(
     // shows the bills still waiting to be paid.
     if (options.filter !== "paid-and-unpaid") request = request.not("paid_on", "is", null);
     if (options.category !== undefined) request = request.eq("category", options.category);
+    if (options.spentFrom) request = request.gte("spent_on", options.spentFrom);
+    if (options.spentTo) request = request.lte("spent_on", options.spentTo);
     if (options.search?.trim()) {
       const needle = escapeLikePattern(options.search.trim());
       request = request.or(`paid_to.ilike.%${needle}%,note.ilike.%${needle}%`);
