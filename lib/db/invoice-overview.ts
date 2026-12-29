@@ -37,6 +37,8 @@ export type InvoiceOverviewInvoice = Pick<
   | "sentAt"
   | "paidAt"
   | "voidedAt"
+  | "dueDate"
+  | "issueDate"
   | "createdAt"
   | "payments"
 >;
@@ -59,6 +61,7 @@ export async function getInvoiceOverview(
   tenantId: string,
   invoice: InvoiceOverviewInvoice,
   reminders: InvoiceReminderLogRow[],
+  currentUserId?: string | null,
 ): Promise<Result<InvoiceOverview>> {
   const belongs = await query<{ id: string } | null>(() =>
     supabase
@@ -138,26 +141,21 @@ export async function getInvoiceOverview(
         : (nameFor(reminder.createdBy) ?? "Team member"),
   }));
 
-  const receipts = activityRows
-    .filter((row) => row.action === "invoice.receipt_sent")
-    .map((row) => ({ id: row.id, at: row.created_at, actorName: row.actor_name }));
-
   const activity = buildInvoiceHistory({
     state: invoice.state,
     sentAt: invoice.sentAt,
     paidAt: invoice.paidAt,
     voidedAt: invoice.voidedAt,
+    dueDate: invoice.dueDate,
     currency: invoice.currency,
     payments,
     reminders: remindersWithActors,
-    receipts,
-    createdAt: invoice.createdAt,
     totalCents: invoice.totalCents,
     paidByPayments: invoice.paidByPayments,
-    creatorName: actorNear(activityRows, "invoice.created", invoice.createdAt),
     senderName: actorNear(activityRows, "invoice.sent", invoice.sentAt),
     paidByName: actorNear(activityRows, "invoice.paid", invoice.paidAt),
     voidedByName: actorNear(activityRows, "invoice.voided", invoice.voidedAt),
+    currentUserId: currentUserId ?? null,
   });
 
   return {

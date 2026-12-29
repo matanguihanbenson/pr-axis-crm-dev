@@ -205,6 +205,8 @@ export default async function InvoiceDetailPage({
       number: data.number,
       state: data.state,
       currency: data.currency,
+      dueDate: data.dueDate,
+      issueDate: data.issueDate,
       totalCents: data.totalCents,
       paidByPayments: data.paidByPayments,
       sentAt: data.sentAt,
@@ -214,6 +216,7 @@ export default async function InvoiceDetailPage({
       payments: data.payments,
     },
     reminders.data,
+    session.data.userId,
   );
   if (!overview.ok) {
     return (
@@ -424,7 +427,15 @@ export default async function InvoiceDetailPage({
                 ) : null
               }
             />
-            <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
+            {showMoney ? (
+              <InvoiceHistoryCard
+                invoiceId={data.id}
+                state={data.state}
+                issueDate={data.issueDate}
+                entries={overview.data.activity}
+                timeZone={timeZone}
+              />
+            ) : null}
             <InvoiceReminders
               reminders={reminders.data}
               sentCount={overview.data.reminderSummary.sentCount}

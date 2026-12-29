@@ -30,6 +30,23 @@ export const INVOICE_DETAIL_EMPTY = {
   history: "Nothing has happened with this invoice yet.",
 } as const;
 
+export const INVOICE_TIMELINE = {
+  title: "What happened with this invoice",
+  description: "The invoice's own events, newest first.",
+  draft: "Draft",
+  draftNothing: "Nothing has happened with this invoice yet.",
+  sent: "Sent",
+  reminder: "Reminder sent",
+  paid: "Paid",
+  partPaid: "Part paid",
+  refunded: "Refunded",
+  cancelled: "Cancelled",
+  byYou: "by you",
+  by: (name: string) => `by ${name}`,
+  dueDay: (day: string) => `for the ${day} due day`,
+  seeAll: (count: number) => `See all ${count} events`,
+} as const;
+
 export const INVOICE_MAKE = {
   press: "Make an invoice",
   making: "Making",

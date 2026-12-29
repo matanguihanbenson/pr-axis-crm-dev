@@ -30,17 +30,17 @@ function token() {
   return randomUUID().replace(/-/g, "").repeat(2);
 }
 
-test("recent activity shows created, sent, part paid, paid, reminded and cancelled with who and when", () => {
+test("the history shows sent, part paid, paid, reminded and cancelled with who and when", () => {
   const activity = buildInvoiceHistory({
     state: "void",
     sentAt: "2026-12-15T10:00:00.000Z",
     paidAt: null,
     voidedAt: "2026-12-18T12:00:00.000Z",
+    dueDate: "2026-12-15",
     currency: "USD",
     createdAt: "2026-12-14T09:00:00.000Z",
     totalCents: 100000,
     paidByPayments: true,
-    creatorName: "Ana Cruz",
     senderName: "Ana Cruz",
     voidedByName: "Ben Reyes",
     payments: [
@@ -79,31 +79,19 @@ test("recent activity shows created, sent, part paid, paid, reminded and cancell
 
   assert.deepEqual(
     activity.map((entry) => entry.title),
-    [
-      "Invoice cancelled",
-      "Reminder sent",
-      "Invoice paid",
-      "Reminder sent",
-      "Part payment recorded",
-      "Invoice sent",
-      "Invoice created",
-    ],
+    ["Cancelled", "Reminder sent", "Paid", "Reminder sent", "Part paid", "Sent"],
   );
-  const cancelled = activity.find((entry) => entry.title === "Invoice cancelled");
+  const cancelled = activity.find((entry) => entry.key === "voided");
   assert.equal(cancelled?.at, "2026-12-18T12:00:00.000Z");
   assert.match(cancelled?.detail ?? "", /Ben Reyes/);
-  const part = activity.find((entry) => entry.title === "Part payment recorded");
+  const part = activity.find((entry) => entry.key === "payment-p1");
   assert.match(part?.detail ?? "", /\$400/);
-  assert.match(part?.detail ?? "", /Bank transfer/);
-  assert.match(part?.detail ?? "", /Recorded by Ana Cruz/);
-  const manual = activity.find((entry) => entry.key === "reminder-r1");
-  assert.match(manual?.detail ?? "", /By Ana Cruz/);
-  assert.match(manual?.detail ?? "", /buyer@example\.com/);
-  const auto = activity.find((entry) => entry.key === "reminder-r2");
-  assert.match(auto?.detail ?? "", /Automatic reminder/);
+  assert.match(part?.detail ?? "", /by Ana Cruz/);
+  assert.doesNotMatch(part?.detail ?? "", /Bank transfer/);
+  assert.match(activity.find((entry) => entry.key === "reminder-r1")?.detail ?? "", /December 15 due day/);
 });
 
-test("a hand-paid invoice shows one Invoice paid entry with the actor", () => {
+test("a hand-paid invoice shows one Paid entry with the amount and the actor", () => {
   const activity = buildInvoiceHistory({
     state: "paid",
     sentAt: "2026-12-15T10:00:00.000Z",
@@ -113,24 +101,28 @@ test("a hand-paid invoice shows one Invoice paid entry with the actor", () => {
     createdAt: "2026-12-14T09:00:00.000Z",
     totalCents: 50000,
     paidByPayments: false,
-    creatorName: "Ana Cruz",
     senderName: "Ana Cruz",
     paidByName: "Ben Reyes",
     payments: [],
     reminders: [],
   });
-  const paid = activity.filter((entry) => entry.title === "Invoice paid");
+  const paid = activity.filter((entry) => entry.title === "Paid");
   assert.equal(paid.length, 1);
   assert.match(paid[0].detail ?? "", /Ben Reyes/);
-  assert.equal(activity.some((entry) => entry.title === "Part payment recorded"), false);
+  assert.match(paid[0].detail ?? "", /\$500/);
 });
 
 test("the empty states read as plain lines for payments, reminders and activity", () => {
   const emptyHistory = renderToStaticMarkup(
-    createElement(InvoiceHistoryCard, { entries: [], timeZone: "UTC" }),
+    createElement(InvoiceHistoryCard, {
+      invoiceId: "invoice-1",
+      state: "draft",
+      issueDate: "2026-11-12",
+      entries: [],
+      timeZone: "UTC",
+    }),
   );
-  assert.match(emptyHistory, /Recent activity/);
-  assert.match(emptyHistory, /Invoice history/);
+  assert.match(emptyHistory, /What happened with this invoice/);
   assert.match(emptyHistory, /Nothing has happened with this invoice yet\./);
   assert.equal(INVOICE_PAYMENT.empty, "No payment is recorded yet.");
 
@@ -201,7 +193,9 @@ test("the page loads server overview data, shows quote link and keeps one action
   assert.match(page, /sentAt: data\.sentAt/);
   assert.match(page, /<InvoiceActionsCard/);
   assert.match(page, /<InvoicePayments[\s\S]*payments=\{overview\.data\.payments\}/);
-  assert.match(page, /<InvoiceHistoryCard entries=\{overview\.data\.activity\}/);
+  assert.match(page, /<InvoiceHistoryCard[\s\S]*entries=\{overview\.data\.activity\}/);
+  assert.match(page, /\{showMoney \? \([\s\S]*<InvoiceHistoryCard/);
+  assert.match(page, /session\.data\.userId/);
   assert.match(page, /sentCount=\{overview\.data\.reminderSummary\.sentCount\}/);
   assert.match(page, /lastSentAt=\{overview\.data\.reminderSummary\.lastSentAt\}/);
   assert.doesNotMatch(page, /InvoiceStateButtons/, "state buttons live in the action card only");
@@ -468,34 +462,29 @@ if (!url || !serviceKey) {
     );
 
     const titles = data.activity.map((entry) => entry.title);
-    assert.ok(titles.includes("Invoice created"));
-    assert.ok(titles.includes("Invoice sent"));
-    assert.ok(titles.includes("Part payment recorded"));
+    assert.ok(titles.includes("Sent"));
+    assert.ok(titles.includes("Part paid"));
     assert.ok(titles.includes("Reminder sent"));
     assert.match(
-      data.activity.find((entry) => entry.title === "Invoice created")?.detail ?? "",
-      /Ana Recorder/,
-    );
-    assert.match(
-      data.activity.find((entry) => entry.title === "Invoice sent")?.detail ?? "",
+      data.activity.find((entry) => entry.key === "sent")?.detail ?? "",
       /Ben Remover/,
     );
     assert.match(
-      data.activity.find((entry) => entry.title === "Part payment recorded")?.detail ?? "",
-      /Recorded by/,
+      data.activity.find((entry) => entry.key === "payment-" + data.payments[0].id)?.detail ??
+        data.activity.find((entry) => entry.title === "Part paid")?.detail ??
+        "",
+      /by /,
     );
+    assert.equal(titles.includes("Invoice created"), false, "no created line is invented");
     assert.equal(JSON.stringify(data).includes("Other Owner"), false, "other tenant activity stays out");
   });
 
-  test("an invoice with no money or reminders returns empty payments, zero count and a created entry", async () => {
+  test("an invoice with no money or reminders returns empty payments, zero count and no event", async () => {
     const data = await loadFor(tenantA, invoiceEmpty);
     assert.ok(data);
     assert.deepEqual(data.payments, []);
     assert.deepEqual(data.reminderSummary, { sentCount: 0, lastSentAt: null });
-    assert.deepEqual(
-      data.activity.map((entry) => entry.title),
-      ["Invoice created"],
-    );
+    assert.deepEqual(data.activity, []);
   });
 
   test("another tenant's invoice returns no rows and no names", async () => {

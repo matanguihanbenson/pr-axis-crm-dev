@@ -19,6 +19,15 @@ export function formatDate(value: string | null | undefined, timeZone = "Asia/Ma
   }).format(new Date(value));
 }
 
+export function formatDayMonth(value: string | null | undefined, timeZone = "Asia/Manila"): string {
+  if (!value) return "None yet";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    timeZone,
+  }).format(new Date(value));
+}
+
 /** "December 2026" for a `YYYY-MM` month param. */
 export function formatMonth(month: string): string {
   return new Intl.DateTimeFormat("en-US", {

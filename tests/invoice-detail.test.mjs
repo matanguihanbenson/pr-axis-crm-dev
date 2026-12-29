@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 mock.module("server-only", () => ({}));
 
-const { buildInvoiceHistory, INVOICE_HISTORY_LIMIT } = await import("@/lib/invoice-history");
+const { buildInvoiceHistory } = await import("@/lib/invoice-history");
 const { INVOICE_DETAIL_EMPTY, invoicePaidByHand } = await import("@/lib/invoice-words");
 const { InvoiceHeaderCard } = await import("@/components/client/invoices/InvoiceHeaderCard");
 const { InvoiceHistoryCard } = await import("@/components/client/invoices/InvoiceHistoryCard");
@@ -67,15 +67,65 @@ test("the invoice history is empty until something happens and never invents a v
 
   assert.deepEqual(
     history.map((entry) => entry.title),
-    ["Invoice marked paid", "Payment recorded", "Reminder sent", "Invoice sent"],
+    ["Part paid", "Reminder sent", "Sent"],
   );
-  assert.equal(history[1].detail, "$500 · Bank transfer");
+  assert.equal(history[0].detail, "$500");
   assert.equal(
     history.some((entry) => /view/i.test(`${entry.key} ${entry.title} ${entry.detail ?? ""}`)),
     false,
     "there is no viewed date on an invoice, so no viewed row is made",
   );
-  assert.ok(history.length <= INVOICE_HISTORY_LIMIT);
+  assert.equal(history.length, 3);
+});
+
+test("a refund line names its amount and reason, and the reader sees by you", () => {
+  const history = buildInvoiceHistory({
+    state: "paid",
+    sentAt: "2026-11-12T10:00:00.000Z",
+    paidAt: null,
+    voidedAt: null,
+    dueDate: "2026-11-12",
+    currency: "PHP",
+    totalCents: 2000000,
+    paidByPayments: true,
+    currentUserId: "me",
+    payments: [
+      {
+        id: "p1",
+        amountCents: 1200000,
+        methodWords: "Bank transfer",
+        createdAt: "2026-12-03T09:00:00.000Z",
+        recordedBy: "me",
+      },
+      {
+        id: "p2",
+        amountCents: 800000,
+        methodWords: "Cash",
+        createdAt: "2026-12-10T09:00:00.000Z",
+        recordedBy: "other",
+        recordedByName: "Ben Reyes",
+        refundedOn: "2026-12-23T09:00:00.000Z",
+        refundReason: "Wrong amount",
+      },
+    ],
+    reminders: [
+      { id: "r1", stage: "manual", sentAt: "2026-11-19T08:00:00.000Z" },
+    ],
+  });
+
+  assert.deepEqual(
+    history.map((entry) => entry.title),
+    ["Refunded", "Part paid", "Part paid", "Reminder sent", "Sent"],
+  );
+  const refund = history[0];
+  assert.match(refund.detail ?? "", /₱8,000/);
+  assert.match(refund.detail ?? "", /Wrong amount/);
+  const paid = history.find((entry) => entry.key === "payment-p1");
+  assert.match(paid?.detail ?? "", /₱12,000/);
+  assert.match(paid?.detail ?? "", /by you/);
+  const reminder = history.find((entry) => entry.key === "reminder-r1");
+  assert.match(reminder?.detail ?? "", /for the November 12 due day/);
+  assert.equal(history.some((entry) => /Automatic/.test(entry.detail ?? "")), false);
 });
 
 test("the invoice history keeps the newest entries up to its short limit", () => {
@@ -165,9 +215,17 @@ test("the invoice header has plain empty lines when no linked record is set", ()
 
 test("the history card shows the plain empty line and then the newest entries", () => {
   const emptyHtml = renderToStaticMarkup(
-    createElement(InvoiceHistoryCard, { entries: [], timeZone: "UTC" }),
+    createElement(InvoiceHistoryCard, {
+      invoiceId: "invoice-1",
+      state: "draft",
+      issueDate: "2026-11-12",
+      entries: [],
+      timeZone: "UTC",
+    }),
   );
-  assert.match(emptyHtml, /Invoice history/);
+  assert.match(emptyHtml, /What happened with this invoice/);
+  assert.match(emptyHtml, /Draft/);
+  assert.match(emptyHtml, /November 12/);
   assert.match(emptyHtml, new RegExp(INVOICE_DETAIL_EMPTY.history.replace(".", "\\.")));
 
   const history = buildInvoiceHistory({
@@ -180,8 +238,37 @@ test("the history card shows the plain empty line and then the newest entries", 
     reminders: [],
   });
   const html = renderToStaticMarkup(
-    createElement(InvoiceHistoryCard, { entries: history, timeZone: "UTC" }),
+    createElement(InvoiceHistoryCard, {
+      invoiceId: "invoice-1",
+      state: "sent",
+      issueDate: "2026-12-15",
+      entries: history,
+      timeZone: "UTC",
+    }),
   );
-  assert.match(html, /Invoice sent/);
+  assert.match(html, /Sent/);
+  assert.match(html, /December 15/);
   assert.doesNotMatch(html, /Nothing has happened with this invoice yet/);
+});
+
+test("the card shows six lines then a link to the full list", () => {
+  const entries = Array.from({ length: 11 }, (_, index) => ({
+    key: `e${index}`,
+    at: `2026-12-${String(20 - index).padStart(2, "0")}T10:00:00.000Z`,
+    title: "Sent",
+    detail: null,
+    tone: "neutral",
+  }));
+  const html = renderToStaticMarkup(
+    createElement(InvoiceHistoryCard, {
+      invoiceId: "invoice-1",
+      state: "sent",
+      issueDate: "2026-12-01",
+      entries,
+      timeZone: "UTC",
+    }),
+  );
+  assert.equal((html.match(/<li/g) ?? []).length, 6);
+  assert.match(html, /See all 11 events/);
+  assert.match(html, /href="\/invoices\/invoice-1\/history"/);
 });
