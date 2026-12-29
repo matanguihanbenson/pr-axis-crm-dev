@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   "CRM_AUDIT_WRITE_FAILED",
   "CRM_APPEARANCE_SAVE_FAILED",
   "CRM_APPOINTMENT_UPDATE_FAILED",
+  "CRM_CALENDAR_FEED_FAILED",
   "CRM_APPOINTMENT_READ_FAILED",
   "CRM_BOOKING_SAVE_FAILED",
   "CRM_BOOKING_ATTEMPT_STORE_FAILED",
@@ -275,6 +276,13 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: "The appearance was not saved. Try again. If it keeps happening, contact pr-axis.",
     messageAdmin:
       "The appearance save did not write the profile or tenant theme and mode. Check the row id, profiles.theme/mode or tenants.theme/mode, and the update policy; nothing was confirmed, so reload before assuming the change stuck.",
+  },
+  CRM_CALENDAR_FEED_FAILED: {
+    severity: "error",
+    messageUser:
+      "The new calendar address was not made. Your old address still works. Try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The phone calendar secret rotation failed. Check the service role key, tenants.calendar_secret and the tenants update policy; the old secret was left in place, so the old address still works.",
   },
   CRM_APPOINTMENT_UPDATE_FAILED: {
     severity: "error",

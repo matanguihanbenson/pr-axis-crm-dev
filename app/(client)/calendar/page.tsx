@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { z } from "zod";
 import { dateInZone, wallClockValue, zonedTimeToUtc } from "@/lib/booking";
@@ -23,7 +24,10 @@ import { listContacts } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { listActiveServices } from "@/lib/db/services";
 import { getConnectionTokens } from "@/lib/db/connections";
+import { ensureCalendarSecret } from "@/lib/db/calendar-feed";
+import { PhoneCalendarCard } from "@/components/client/calendar/PhoneCalendarCard";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { info as appointmentInfo } from "@/features/appointment/info";
 import { isCalendarMonth, type CalendarMonthData } from "@/lib/calendar-month";
 import { isDayKey } from "@/lib/utils/calendar-week";
@@ -86,6 +90,14 @@ export default async function CalendarPage({
   const closeHref = calendarHref();
   const addHref = calendarHref({ new: "1" });
   const editId = z.uuid().safeParse(params.edit).success ? (params.edit as string) : null;
+
+  const admin = getAdminSupabase();
+  const calendarSecret = admin ? await ensureCalendarSecret(admin, tenantId) : null;
+  if (calendarSecret && !calendarSecret.ok) {
+    return <ClientPageFailure error={calendarSecret.error} tenantId={tenantId} module="appointment" />;
+  }
+  const requestHeaders = await headers();
+  const origin = `${requestHeaders.get("x-forwarded-proto") ?? "http"}://${requestHeaders.get("host") ?? "localhost"}`;
 
   const [calendarTokens, enabled, enabledFeatures] = await Promise.all([
     getConnectionTokens({ kind: "tenant", tenantId }, "google"),
@@ -277,6 +289,12 @@ export default async function CalendarPage({
           workWord={tenant.work_word}
         />
       ) : monthView}
+
+      {calendarSecret?.ok ? (
+        <div className="mt-4">
+          <PhoneCalendarCard secret={calendarSecret.data} origin={origin} />
+        </div>
+      ) : null}
 
       {view === "week" && formOpen && formData ? (
         <VisitDialog

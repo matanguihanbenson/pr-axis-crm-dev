@@ -10,6 +10,7 @@ import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { fireAutomationTrigger, fireVisitReminderRescheduled } from "@/lib/automations-hooks";
 import { setAppointmentStatus } from "@/lib/db/appointments";
 import { getCalendarMonthData } from "@/lib/db/calendar-month";
+import { rotateCalendarSecret } from "@/lib/db/calendar-feed";
 import { getCalendarWeek, weekDayKeys, type CalendarWeek } from "@/lib/db/calendar-content";
 import type { Appointment } from "@/lib/db/types";
 import {
@@ -503,6 +504,32 @@ export async function setAppointmentStatusAction(input: {
     return { error: null, appointment: result.data };
   } catch (cause) {
     const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
+    return { error: await failAction(error, { tenantId, module: "calendar" }) };
+  }
+}
+
+/**
+ * A new phone calendar address. The old one stops working at once, so the
+ * card shows the new address only after the server confirms the change.
+ */
+export async function rotatePhoneCalendarAction(): Promise<{ error: string | null; secret?: string }> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    await requireFeatureEnabled(tenantId, "appointment", "calendar");
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const rotated = await rotateCalendarSecret(admin, tenantId);
+    if (!rotated.ok) throw rotated.error;
+
+    revalidatePath("/calendar");
+    return { error: null, secret: rotated.data };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_CALENDAR_FEED_FAILED");
     return { error: await failAction(error, { tenantId, module: "calendar" }) };
   }
 }

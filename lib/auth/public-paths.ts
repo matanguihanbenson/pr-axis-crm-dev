@@ -15,6 +15,7 @@ export const SESSION_FREE_PATHS = [
   "/book",
   "/manage",
   "/booking",
+  "/api/calendar",
   "/client-preview",
 ] as const;
 
