@@ -10,6 +10,8 @@ export const RECORD_SEARCH_GROUP_LIMIT = 3;
 export const RECORD_SEARCH_DEBOUNCE_MS = 250;
 /** How many newest payments an amount search can read before it filters them. */
 export const RECORD_SEARCH_AMOUNT_SCAN_LIMIT = 500;
+/** How many newest matching invoices a client lookup can read for money records. */
+export const RECORD_SEARCH_INVOICE_MATCH_LIMIT = 200;
 
 export const RECORD_SEARCH_PROMPT = "Type a name or a number.";
 export const RECORD_SEARCH_PLACEHOLDER =
@@ -64,9 +66,31 @@ export type RecordSearchGroup = {
   label: string;
   total: number;
   items: RecordSearchItem[];
+  /** One plain line when a cap cut the search for this group. */
+  notice?: string | null;
   /** The group's own list page, filtered by the same word. */
   seeAllHref: string;
 };
+
+/** The plain line for a group cut by its read cap. */
+export function recordCapNotice(
+  subject: "payments" | "refunds",
+  cuts: { amountCut: boolean; invoiceCut: boolean },
+): string | null {
+  const moneyCut =
+    subject === "payments"
+      ? "Only the newest 500 payments are searched."
+      : "Only the newest 500 refunds are searched.";
+  const invoiceCut = "Only the newest 200 invoices are searched.";
+  if (cuts.amountCut && cuts.invoiceCut) {
+    return subject === "payments"
+      ? "Only the newest 500 payments and newest 200 invoices are searched."
+      : "Only the newest 500 refunds and newest 200 invoices are searched.";
+  }
+  if (cuts.amountCut) return moneyCut;
+  if (cuts.invoiceCut) return invoiceCut;
+  return null;
+}
 
 export type RecordSearch = {
   query: string;

@@ -6,10 +6,11 @@ import { createClient } from "@supabase/supabase-js";
 
 /**
  * The global record search reads only the signed-in business's records, groups
- * them as Contacts, Leads, Invoices, Quotes and Projects, finds an invoice by its
- * number in either shape, shows each group's full filtered list, shows an amount
- * only in the business currency and only to a caller who may see money, and uses
- * the plain empty line.
+ * them as Contacts, Leads, Invoices, Quotes, Payments, Refunds and Projects,
+ * finds an invoice by its number, a payment or refund by client, method, invoice
+ * number or near amount, shows each group's full filtered list, shows an amount
+ * only in the business currency and only to a caller who may see money, and
+ * uses the plain empty line.
  */
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -55,6 +56,9 @@ if (!url || !serviceKey) {
   let foreignCurrencyInvoiceId;
   let quoteId;
   let projectId;
+  let paidInvoiceId;
+  let paymentId;
+  let refundedPaymentId;
 
   function token() {
     return randomUUID().replace(/-/g, "").repeat(2);
@@ -180,6 +184,38 @@ if (!url || !serviceKey) {
       company_id: companyId,
       value_cents: 500000,
     });
+
+    paidInvoiceId = await insertOne("customer_invoices", {
+      tenant_id: tenantA,
+      company_id: null,
+      contact_id: contactId,
+      quote_id: null,
+      number: `INV-P-${unique}`,
+      issue_date: "2026-12-14",
+      due_date: "2026-12-21",
+      state: "sent",
+      total_cents: 1600000,
+      currency: "USD",
+      token: token(),
+    });
+    paymentId = await insertOne("customer_invoice_payments", {
+      tenant_id: tenantA,
+      invoice_id: paidInvoiceId,
+      amount_cents: 800000,
+      paid_on: "2026-12-15",
+      method: "bank_transfer",
+      note: `deposit ${unique}`,
+    });
+    refundedPaymentId = await insertOne("customer_invoice_payments", {
+      tenant_id: tenantA,
+      invoice_id: paidInvoiceId,
+      amount_cents: 800000,
+      paid_on: "2026-12-16",
+      method: "cash",
+      note: `refunded ${unique}`,
+      refunded_at: "2026-12-17T12:00:00.000Z",
+      refund_reason: "wrong amount",
+    });
   });
 
   afterAll(async () => {
@@ -223,6 +259,55 @@ if (!url || !serviceKey) {
     assert.equal(project?.href, `/projects/${projectId}`);
     assert.equal(project?.detail, `Client Co ${unique} · Plan`);
     assert.equal(project?.money, "$5,000.00");
+  });
+
+  test("payments and refunds match by client, invoice number, method and near amount", async () => {
+    const byClient = await read(tenantA, `Won Person ${unique}`);
+    const order = byClient.groups.map((entry) => entry.key);
+    assert.ok(order.indexOf("contacts") >= 0);
+    assert.ok(order.indexOf("invoices") > order.indexOf("contacts"));
+    assert.ok(order.indexOf("payments") > order.indexOf("invoices"));
+    assert.ok(order.indexOf("refunds") > order.indexOf("payments"));
+
+    const payment = item(byClient, "payments", paymentId);
+    assert.equal(payment?.kind, "Payment");
+    assert.equal(payment?.status, null);
+    assert.equal(payment?.href, `/payments/${paymentId}`);
+    assert.equal(payment?.money, "$8,000.00");
+    assert.equal(payment?.detail, `Won Person ${unique} · Dec 15, 2026 · Bank transfer`);
+
+    const refundedPayment = item(byClient, "payments", refundedPaymentId);
+    assert.equal(refundedPayment?.kind, "Payment");
+    assert.equal(refundedPayment?.status, "Refunded");
+    assert.equal(refundedPayment?.href, `/payments/${refundedPaymentId}`);
+
+    const refund = item(byClient, "refunds", refundedPaymentId);
+    assert.equal(refund?.kind, "Refund");
+    assert.equal(refund?.status, "Refunded");
+    assert.equal(refund?.href, `/payments/${refundedPaymentId}`);
+    assert.equal(refund?.money, "$8,000.00");
+    assert.equal(refund?.detail, `Won Person ${unique} · Dec 17, 2026`);
+
+    const byAmount = await read(tenantA, "8000");
+    assert.ok(item(byAmount, "payments", paymentId));
+    assert.ok(item(byAmount, "payments", refundedPaymentId));
+    assert.ok(item(byAmount, "refunds", refundedPaymentId));
+    assert.equal(group(byAmount, "payments")?.notice, null);
+    const byGroupedAmount = await read(tenantA, "8,000");
+    assert.ok(item(byGroupedAmount, "payments", paymentId));
+    assert.ok(item(byGroupedAmount, "refunds", refundedPaymentId));
+
+    const byMethod = await read(tenantA, "bank transfer");
+    assert.ok(item(byMethod, "payments", paymentId));
+    assert.equal(item(byMethod, "payments", refundedPaymentId), undefined);
+
+    const byNumber = await read(tenantA, `INV-P-${unique}`);
+    assert.ok(item(byNumber, "payments", paymentId));
+    assert.ok(item(byNumber, "refunds", refundedPaymentId));
+
+    const hidden = await read(tenantA, "8000", fullFeatures, noMoney);
+    assert.equal(group(hidden, "payments"), undefined);
+    assert.equal(group(hidden, "refunds"), undefined);
   });
 
   test("an invoice number matches with or without its prefix, in any case", async () => {
@@ -395,7 +480,7 @@ if (!url || !serviceKey) {
     assert.match(actionSource, /canSeeMoney\(role\)/);
     assert.match(actionSource, /tenant\.currency_code/);
     assert.match(rolesSource, /export function canSeeMoney/);
-    assert.match(readerSource, /escapeOrValue/);
+    assert.match(readerSource, /orIlikePattern/);
     assert.match(readerSource, /escapeLikePattern/);
     assert.match(readerSource, /RECORD_SEARCH_GROUP_LIMIT/);
     assert.match(readerSource, /\.eq\("tenant_id", tenantId\)/);

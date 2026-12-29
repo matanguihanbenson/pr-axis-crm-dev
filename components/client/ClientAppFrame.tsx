@@ -21,6 +21,7 @@ export function ClientAppFrame({
   notifications,
   canWrite,
   canWriteContacts = false,
+  showMoney = true,
   canAddBusiness = false,
   availableSlots = 0,
   slotsUnreadable = false,
@@ -36,6 +37,7 @@ export function ClientAppFrame({
   notifications: AppNotification[];
   canWrite: boolean;
   canWriteContacts?: boolean;
+  showMoney?: boolean;
   canAddBusiness?: boolean;
   availableSlots?: number;
   slotsUnreadable?: boolean;
@@ -87,6 +89,7 @@ export function ClientAppFrame({
           slotsUnreadable={slotsUnreadable}
           canWrite={canWrite}
           canWriteContacts={canWriteContacts}
+          showMoney={showMoney}
         >
           {children}
         </AppShell>

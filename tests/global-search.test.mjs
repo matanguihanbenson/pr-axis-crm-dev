@@ -9,8 +9,11 @@ import {
   searchPaletteKey,
 } from "@/lib/search-commands";
 import {
+  RECORD_SEARCH_AMOUNT_SCAN_LIMIT,
+  RECORD_SEARCH_INVOICE_MATCH_LIMIT,
   recordAmountMatches,
   recordAmountQuery,
+  recordCapNotice,
   recordPaymentMethodMatches,
   recordSeeAllHref,
 } from "@/lib/record-search";
@@ -173,6 +176,13 @@ test("money pages appear only when their route exists and the money words find t
     "Automations",
     "Settings",
   ]);
+
+  const staffLabels = searchPageCommands(ALL_ROUTES, { showMoney: false }).map((page) => page.label);
+  for (const hidden of ["Payments", "Refunds", "Money calendar", "Coming up", "Owed to you"]) {
+    assert.equal(staffLabels.includes(hidden), false, `staff does not see ${hidden}`);
+  }
+  assert.ok(staffLabels.includes("Invoices"));
+  assert.ok(staffLabels.includes("Reports"));
 });
 
 test("amount search is near, not exact, and method words name stored methods", () => {
@@ -202,6 +212,30 @@ test("amount search is near, not exact, and method words name stored methods", (
   assert.deepEqual(recordPaymentMethodMatches("ana"), []);
   assert.equal(recordSeeAllHref("refunds", "ana"), "/refunds");
   assert.equal(recordSeeAllHref("payments", "ana"), "/payments?q=ana");
+
+  assert.equal(RECORD_SEARCH_AMOUNT_SCAN_LIMIT, 500);
+  assert.equal(RECORD_SEARCH_INVOICE_MATCH_LIMIT, 200);
+  assert.equal(
+    recordCapNotice("payments", { amountCut: true, invoiceCut: false }),
+    "Only the newest 500 payments are searched.",
+  );
+  assert.equal(
+    recordCapNotice("refunds", { amountCut: true, invoiceCut: false }),
+    "Only the newest 500 refunds are searched.",
+  );
+  assert.equal(
+    recordCapNotice("payments", { amountCut: false, invoiceCut: true }),
+    "Only the newest 200 invoices are searched.",
+  );
+  assert.equal(
+    recordCapNotice("refunds", { amountCut: false, invoiceCut: true }),
+    "Only the newest 200 invoices are searched.",
+  );
+  assert.equal(
+    recordCapNotice("payments", { amountCut: true, invoiceCut: true }),
+    "Only the newest 500 payments and newest 200 invoices are searched.",
+  );
+  assert.equal(recordCapNotice("payments", { amountCut: false, invoiceCut: false }), null);
 });
 
 test("global search reads payments and refunds with plain labels and opens each record", () => {
@@ -223,12 +257,18 @@ test("global search reads payments and refunds with plain labels and opens each 
   assert.match(reader, /\.not\("refunded_at", "is", null\)/);
   assert.match(reader, /if \(!hasQuotes \|\| !showMoneyResults\)/);
   assert.match(reader, /RECORD_SEARCH_AMOUNT_SCAN_LIMIT/);
+  assert.match(reader, /recordCapNotice\("payments"/);
+  assert.match(reader, /recordCapNotice\("refunds"/);
   assert.equal(reader.includes("refundFilter"), false, "refunded money stays in search");
 
   assert.match(overlay, /item\.kind/);
   assert.match(overlay, /item\.status/);
+  assert.match(overlay, /section\.notice/);
   assert.match(overlay, /rounded-control border border-hairline/);
   assert.doesNotMatch(overlay, /shadow/);
+  assert.match(overlay, /searchPageCommands\(routes, \{ showMoney \}\)/);
+  const action = readFileSync("app/(client)/search-actions.ts", "utf8");
+  assert.match(action, /canSeeMoney\(role\) && role === "client_admin"/);
 
   assert.match(commands, /href: "\/payments"/);
   assert.match(commands, /href: "\/refunds"/);

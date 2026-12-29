@@ -95,6 +95,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
       notifications={notifications}
       canWrite={can(role, "settings.write")}
       canWriteContacts={can(role, "contacts.write")}
+      showMoney={isOwner}
       canAddBusiness={isOwner}
       availableSlots={availableSlots}
       slotsUnreadable={slotsUnreadable}

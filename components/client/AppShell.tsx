@@ -76,6 +76,7 @@ export function AppShell({
   slotsUnreadable = false,
   canWrite = false,
   canWriteContacts = false,
+  showMoney = true,
   children,
 }: {
   nav: ModuleRoute[];
@@ -92,6 +93,7 @@ export function AppShell({
   slotsUnreadable?: boolean;
   canWrite?: boolean;
   canWriteContacts?: boolean;
+  showMoney?: boolean;
   children: ReactNode;
 }) {
   const brand: ShellBrand = {
@@ -126,6 +128,7 @@ export function AppShell({
       routes={nav}
       canWrite={canWrite}
       canWriteContacts={canWriteContacts}
+      showMoney={showMoney}
     >
       <WorkspaceShell
         home="/dashboard"

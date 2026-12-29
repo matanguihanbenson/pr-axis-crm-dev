@@ -33,7 +33,8 @@ export async function searchRecordsAction(query: string): Promise<RecordSearchRe
   const enabledFeatureKeys = await getEnabledFeatureKeys(tenantId);
   const result = await searchBusinessRecords(supabase, tenantId, query, enabledFeatureKeys, {
     businessCurrency: tenant.currency_code ?? null,
-    canSeeMoney: canSeeMoney(role),
+    // Search keeps payments, refunds and the money pages to the owner.
+    canSeeMoney: canSeeMoney(role) && role === "client_admin",
     timeZone: tenant.timezone ?? "UTC",
   });
   if (!result.ok) {

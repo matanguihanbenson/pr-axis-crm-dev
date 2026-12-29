@@ -66,6 +66,7 @@ type PaletteSection = {
   total: number;
   shown: number;
   items: PaletteRow[];
+  notice?: string | null;
 };
 
 /** Owns the one search overlay for the client app and the Ctrl/Cmd+K shortcut. */
@@ -73,11 +74,13 @@ export function GlobalSearchProvider({
   routes,
   canWrite = false,
   canWriteContacts = false,
+  showMoney = true,
   children,
 }: {
   routes: readonly SearchRouteChoice[];
   canWrite?: boolean;
   canWriteContacts?: boolean;
+  showMoney?: boolean;
   children: ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -105,6 +108,7 @@ export function GlobalSearchProvider({
         routes={routes}
         canWrite={canWrite}
         canWriteContacts={canWriteContacts}
+        showMoney={showMoney}
       />
     </GlobalSearchContext>
   );
@@ -116,12 +120,14 @@ function GlobalSearchDialog({
   routes,
   canWrite,
   canWriteContacts,
+  showMoney,
 }: {
   open: boolean;
   onClose: () => void;
   routes: readonly SearchRouteChoice[];
   canWrite: boolean;
   canWriteContacts: boolean;
+  showMoney: boolean;
 }) {
   const router = useRouter();
   const titleId = useId();
@@ -132,7 +138,7 @@ function GlobalSearchDialog({
   const [highlighted, setHighlighted] = useState(0);
   const search = query.trim().slice(0, RECORD_SEARCH_MAX_QUERY);
 
-  const allPages = useMemo(() => searchPageCommands(routes), [routes]);
+  const allPages = useMemo(() => searchPageCommands(routes, { showMoney }), [routes, showMoney]);
   const allActions = useMemo(
     () =>
       searchActionCommands({
@@ -231,6 +237,7 @@ function GlobalSearchDialog({
         total: group.total,
         shown: group.items.length,
         items: rows,
+        notice: group.notice ?? null,
       });
     }
   }
@@ -433,6 +440,9 @@ function GlobalSearchDialog({
                       </li>
                     ))}
                   </ul>
+                  {section.notice ? (
+                    <p className="px-4 py-1 text-xs text-muted">{section.notice}</p>
+                  ) : null}
                 </section>
               ))}
             </div>

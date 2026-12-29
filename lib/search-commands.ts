@@ -23,6 +23,8 @@ type PageDefinition = {
   route?: string;
   label: string;
   keywords: readonly string[];
+  /** A money page is offered only to a reader who may see money. */
+  money?: boolean;
 };
 
 type ActionCapability = "settings.write" | "contacts.write";
@@ -72,27 +74,32 @@ const PAGE_DEFINITIONS: readonly PageDefinition[] = [
     href: "/payments",
     label: "Payments",
     keywords: ["payments paid received money income transactions"],
+    money: true,
   },
   {
     href: "/refunds",
     label: "Refunds",
     keywords: ["refunds refunded money back returned"],
+    money: true,
   },
   {
     href: "/money-calendar",
     label: "Money calendar",
     keywords: ["money calendar cash flow daily income spending"],
+    money: true,
   },
   {
     href: "/coming-up",
     label: "Coming up",
     keywords: ["coming up expected in going out next 30 days money"],
+    money: true,
   },
   {
     href: "/reports?view=owed",
     route: "/reports",
     label: "Owed to you",
     keywords: ["owed to you unpaid late overdue money receivables"],
+    money: true,
   },
   {
     href: "/quotes",
@@ -197,9 +204,14 @@ const ACTION_DEFINITIONS: readonly ActionDefinition[] = [
   },
 ];
 
-export function searchPageCommands(routes: readonly SearchRouteChoice[]): SearchPaletteItem[] {
+export function searchPageCommands(
+  routes: readonly SearchRouteChoice[],
+  options: { showMoney?: boolean } = {},
+): SearchPaletteItem[] {
+  const showMoney = options.showMoney ?? true;
   const byHref = new Map(routes.map((route) => [route.href, route]));
   return PAGE_DEFINITIONS.flatMap((definition) => {
+    if (definition.money && !showMoney) return [];
     const routeHref = definition.route ?? definition.href;
     const route = byHref.get(routeHref);
     if (!route) return [];

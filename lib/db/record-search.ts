@@ -6,10 +6,12 @@ import { projectStageLabel, type ProjectStage } from "@/lib/projects";
 import {
   RECORD_SEARCH_AMOUNT_SCAN_LIMIT,
   RECORD_SEARCH_GROUP_LIMIT,
+  RECORD_SEARCH_INVOICE_MATCH_LIMIT,
   RECORD_SEARCH_MAX_QUERY,
   RECORD_SEARCH_MIN,
   recordAmountMatches,
   recordAmountQuery,
+  recordCapNotice,
   recordPaymentMethodMatches,
   recordSeeAllHref,
   sortRecordItems,
@@ -21,7 +23,7 @@ import {
 import { paymentMethodWords } from "@/lib/payment-list";
 import { formatDate } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
-import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { refundRuleReady } from "./payment-refunds";
 import { query, type Result } from "./result";
 
@@ -30,7 +32,7 @@ type Joined<T> = T | T[] | null;
 type GroupRead = {
   key: RecordSearchGroupKey;
   label: string;
-  read: () => Promise<Result<{ rows: RecordSearchItem[]; total: number }>>;
+  read: () => Promise<Result<{ rows: RecordSearchItem[]; total: number; notice?: string | null }>>;
 };
 
 export type RecordSearchOptions = {
@@ -47,6 +49,16 @@ function one<T>(value: Joined<T>): T | null {
 
 function likePattern(term: string): string {
   return `%${escapeLikePattern(term)}%`;
+}
+
+/**
+ * An ilike value for a PostgREST or() filter. The double quotes keep a comma,
+ * dot or parenthesis inside the value, and doubling the backslashes and quotes
+ * keeps the pattern's own wildcard escapes intact.
+ */
+function orIlikePattern(term: string): string {
+  const quoted = likePattern(term).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return `"${quoted}"`;
 }
 
 /** The app's own words for a stored expense category, or the stored text. */
@@ -130,8 +142,7 @@ export async function searchBusinessRecords(
   const hasProjects = hasFeature("core_crm", "projects");
   const hasExpenses = hasFeature("expenses", "expenses");
 
-  const orTerm = escapeOrValue(search);
-  const orPattern = `%${orTerm}%`;
+  const orPattern = orIlikePattern(search);
   const singlePattern = likePattern(search);
   const like = likePattern(search);
   const limit = RECORD_SEARCH_GROUP_LIMIT;
@@ -139,7 +150,7 @@ export async function searchBusinessRecords(
   // or() string. Resolve matching customer ids first, then filter the invoice
   // table on its own columns. The lookup is capped, not a full table load.
   const customerLimit = 50;
-  const invoiceMatchLimit = 200;
+  const invoiceMatchLimit = RECORD_SEARCH_INVOICE_MATCH_LIMIT;
 
   // Payments and refunds reach a client through that client's invoices. One
   // capped lookup serves both groups; invoice number matches join it too.
@@ -605,9 +616,13 @@ export async function searchBusinessRecords(
           .filter((item): item is RecordSearchItem => Boolean(item));
         const exactTotal = Number(textResult.data.total ?? textRows.length);
         const total = amountQuery ? Math.max(rows.length, exactTotal + amountRows.length) : exactTotal;
+        const notice = recordCapNotice("payments", {
+          amountCut: Boolean(amountQuery) && scanResult.data.length >= RECORD_SEARCH_AMOUNT_SCAN_LIMIT,
+          invoiceCut: invoiceIds.data.length >= invoiceMatchLimit,
+        });
         return {
           ok: true,
-          data: { rows: sortRecordItems(rows, search).slice(0, limit), total },
+          data: { rows: sortRecordItems(rows, search).slice(0, limit), total, notice },
         };
       },
     },
@@ -674,9 +689,13 @@ export async function searchBusinessRecords(
           .filter((item): item is RecordSearchItem => Boolean(item));
         const exactTotal = Number(textResult.data.total ?? textRows.length);
         const total = amountQuery ? Math.max(rows.length, exactTotal + amountRows.length) : exactTotal;
+        const notice = recordCapNotice("refunds", {
+          amountCut: Boolean(amountQuery) && scanResult.data.length >= RECORD_SEARCH_AMOUNT_SCAN_LIMIT,
+          invoiceCut: invoiceIds.data.length >= invoiceMatchLimit,
+        });
         return {
           ok: true,
-          data: { rows: sortRecordItems(rows, search).slice(0, limit), total },
+          data: { rows: sortRecordItems(rows, search).slice(0, limit), total, notice },
         };
       },
     },
@@ -757,6 +776,7 @@ export async function searchBusinessRecords(
         label: entry.definition.label,
         total: entry.result.data.total,
         items: sortRecordItems(entry.result.data.rows, search),
+        notice: entry.result.data.notice ?? null,
         seeAllHref: recordSeeAllHref(entry.definition.key, search),
       });
     }
