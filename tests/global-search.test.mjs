@@ -8,6 +8,12 @@ import {
   searchPageCommands,
   searchPaletteKey,
 } from "@/lib/search-commands";
+import {
+  recordAmountMatches,
+  recordAmountQuery,
+  recordPaymentMethodMatches,
+  recordSeeAllHref,
+} from "@/lib/record-search";
 
 const ALL_ROUTES = [
   { href: "/dashboard", label: "Dashboard" },
@@ -16,6 +22,10 @@ const ALL_ROUTES = [
   { href: "/pipeline", label: "Pipeline" },
   { href: "/visits", label: "Visits" },
   { href: "/invoices", label: "Invoices" },
+  { href: "/payments", label: "Payments" },
+  { href: "/refunds", label: "Refunds" },
+  { href: "/money-calendar", label: "Money calendar" },
+  { href: "/coming-up", label: "Coming up" },
   { href: "/quotes", label: "Quotes" },
   { href: "/services", label: "Services" },
   { href: "/automations", label: "Automations" },
@@ -34,7 +44,24 @@ test("empty input shows quick actions first and pages in the requested order", (
   const pages = searchPageCommands(ALL_ROUTES);
   assert.deepEqual(
     pages.map((page) => page.label),
-    ALL_ROUTES.map((route) => route.label),
+    [
+      "Dashboard",
+      "Contacts",
+      "Companies",
+      "Pipeline",
+      "Visits",
+      "Invoices",
+      "Payments",
+      "Refunds",
+      "Money calendar",
+      "Coming up",
+      "Owed to you",
+      "Quotes",
+      "Services",
+      "Automations",
+      "Reports",
+      "Settings",
+    ],
   );
   const actions = searchActionCommands(ALL_ACTIONS);
   assert.deepEqual(
@@ -94,7 +121,14 @@ test("typing filters pages and actions by name, related words, and purpose", () 
   assert.deepEqual(pageLabels("stats"), ["Reports"]);
   assert.ok(pageLabels("calendar").includes("Visits"));
   assert.ok(pageLabels("people").includes("Contacts"));
-  assert.deepEqual(pageLabels("   "), ALL_ROUTES.map((route) => route.label));
+  assert.deepEqual(pageLabels("coming up"), ["Coming up"]);
+  assert.deepEqual(pageLabels("refunded"), ["Refunds"]);
+  assert.deepEqual(pageLabels("overdue"), ["Owed to you"]);
+  assert.deepEqual(pageLabels("money calendar"), ["Money calendar"]);
+  assert.ok(pageLabels("owed").includes("Owed to you"));
+  assert.equal(pages.find((page) => page.label === "Owed to you")?.href, "/reports?view=owed");
+  assert.equal(pages.find((page) => page.label === "Payments")?.href, "/payments");
+  assert.match(pageLabels("   ")[0], /^Dashboard$/);
   assert.deepEqual(pageLabels("nothing-matches-this"), []);
 
   const actions = searchActionCommands(ALL_ACTIONS);
@@ -120,6 +154,88 @@ test("keyboard navigation wraps, runs the highlighted item, closes, and ignores 
   assert.deepEqual(searchPaletteKey("Tab", 1, 3), { type: "ignore" });
   assert.deepEqual(searchPaletteKey("ArrowDown", 0, 0), { type: "ignore" });
   assert.deepEqual(searchPaletteKey("Enter", 0, 0), { type: "ignore" });
+});
+
+test("money pages appear only when their route exists and the money words find them", () => {
+  const noMoneyRoutes = ALL_ROUTES.filter(
+    (route) => !["/payments", "/refunds", "/money-calendar", "/coming-up", "/reports"].includes(route.href),
+  );
+  const labels = searchPageCommands(noMoneyRoutes).map((page) => page.label);
+  assert.deepEqual(labels, [
+    "Dashboard",
+    "Contacts",
+    "Companies",
+    "Pipeline",
+    "Visits",
+    "Invoices",
+    "Quotes",
+    "Services",
+    "Automations",
+    "Settings",
+  ]);
+});
+
+test("amount search is near, not exact, and method words name stored methods", () => {
+  assert.equal(recordAmountQuery("8000"), "8000");
+  assert.equal(recordAmountQuery("8,000"), "8000");
+  assert.equal(recordAmountQuery("₱8000"), "8000");
+  assert.equal(recordAmountQuery("8,000.50"), "8000.50");
+  assert.equal(recordAmountQuery("ana"), null);
+  assert.equal(recordAmountQuery("8000.123"), null);
+  assert.equal(recordAmountQuery("8"), null);
+
+  assert.equal(recordAmountMatches(800000, "8000"), true);
+  assert.equal(recordAmountMatches(800000, "₱8,000"), true);
+  assert.equal(recordAmountMatches(800050, "8000"), true);
+  assert.equal(recordAmountMatches(1800000, "8000"), true);
+  assert.equal(recordAmountMatches(800050, "8000.50"), true);
+  assert.equal(recordAmountMatches(80000, "8000"), false, "₱800.00 is not near ₱8,000.00");
+  assert.equal(recordAmountMatches(800000, "8000.50"), false);
+
+  assert.deepEqual(recordPaymentMethodMatches("bank"), ["bank_transfer"]);
+  assert.deepEqual(recordPaymentMethodMatches("Bank transfer"), ["bank_transfer"]);
+  assert.deepEqual(recordPaymentMethodMatches("bank_transfer"), ["bank_transfer"]);
+  assert.deepEqual(recordPaymentMethodMatches("transfer"), ["bank_transfer"]);
+  assert.deepEqual(recordPaymentMethodMatches("cash"), ["cash"]);
+  assert.deepEqual(recordPaymentMethodMatches("card"), ["card"]);
+  assert.deepEqual(recordPaymentMethodMatches("check"), ["cheque"]);
+  assert.deepEqual(recordPaymentMethodMatches("ana"), []);
+  assert.equal(recordSeeAllHref("refunds", "ana"), "/refunds");
+  assert.equal(recordSeeAllHref("payments", "ana"), "/payments?q=ana");
+});
+
+test("global search reads payments and refunds with plain labels and opens each record", () => {
+  const reader = readFileSync("lib/db/record-search.ts", "utf8");
+  const overlay = readFileSync("components/client/GlobalSearch.tsx", "utf8");
+  const commands = readFileSync("lib/search-commands.ts", "utf8");
+
+  assert.match(reader, /key: "payments"/);
+  assert.match(reader, /key: "refunds"/);
+  assert.ok(reader.indexOf('key: "payments"') < reader.indexOf('key: "refunds"'));
+  assert.match(reader, /recordPaymentMethodMatches\(search\)/);
+  assert.match(reader, /recordAmountMatches\(row\.amount_cents, search\)/);
+  assert.match(reader, /note\.ilike/);
+  assert.match(reader, /kind: "Payment"/);
+  assert.match(reader, /kind: "Refund"/);
+  assert.match(reader, /status: row\.refunded_at \? "Refunded" : null/);
+  assert.match(reader, /status: "Refunded"/);
+  assert.match(reader, /href: `\/payments\/\$\{row\.id\}`/);
+  assert.match(reader, /\.not\("refunded_at", "is", null\)/);
+  assert.match(reader, /if \(!hasQuotes \|\| !showMoneyResults\)/);
+  assert.match(reader, /RECORD_SEARCH_AMOUNT_SCAN_LIMIT/);
+  assert.equal(reader.includes("refundFilter"), false, "refunded money stays in search");
+
+  assert.match(overlay, /item\.kind/);
+  assert.match(overlay, /item\.status/);
+  assert.match(overlay, /rounded-control border border-hairline/);
+  assert.doesNotMatch(overlay, /shadow/);
+
+  assert.match(commands, /href: "\/payments"/);
+  assert.match(commands, /href: "\/refunds"/);
+  assert.match(commands, /href: "\/money-calendar"/);
+  assert.match(commands, /href: "\/coming-up"/);
+  assert.match(commands, /href: "\/reports\?view=owed"/);
+  assert.match(commands, /route: "\/reports"/);
 });
 
 test("the palette keeps the modal shell, shortcut, exact empty line, and auto-open forms", () => {

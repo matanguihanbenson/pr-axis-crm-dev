@@ -4,9 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { featureKey } from "@/lib/modules";
 import { projectStageLabel, type ProjectStage } from "@/lib/projects";
 import {
+  RECORD_SEARCH_AMOUNT_SCAN_LIMIT,
   RECORD_SEARCH_GROUP_LIMIT,
   RECORD_SEARCH_MAX_QUERY,
   RECORD_SEARCH_MIN,
+  recordAmountMatches,
+  recordAmountQuery,
+  recordPaymentMethodMatches,
   recordSeeAllHref,
   sortRecordItems,
   type RecordSearch,
@@ -14,10 +18,11 @@ import {
   type RecordSearchGroupKey,
   type RecordSearchItem,
 } from "@/lib/record-search";
+import { paymentMethodWords } from "@/lib/payment-list";
 import { formatDate } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
-import { refundFilter, refundRuleReady } from "./payment-refunds";
+import { refundRuleReady } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type Joined<T> = T | T[] | null;
@@ -104,7 +109,8 @@ export async function searchBusinessRecords(
   }
 
   const businessCurrency = (options.businessCurrency ?? "").toUpperCase();
-  const canSeeMoney = Boolean(options.canSeeMoney) && businessCurrency.length === 3;
+  const showMoneyResults = Boolean(options.canSeeMoney);
+  const canSeeMoney = showMoneyResults && businessCurrency.length === 3;
   const timeZone = options.timeZone ?? "UTC";
 
   const money = (cents: number | string | null, currency: string | null): string | null => {
@@ -133,6 +139,123 @@ export async function searchBusinessRecords(
   // or() string. Resolve matching customer ids first, then filter the invoice
   // table on its own columns. The lookup is capped, not a full table load.
   const customerLimit = 50;
+  const invoiceMatchLimit = 200;
+
+  // Payments and refunds reach a client through that client's invoices. One
+  // capped lookup serves both groups; invoice number matches join it too.
+  let invoiceMatchPromise: Promise<Result<string[]>> | null = null;
+  const matchedInvoiceIds = (): Promise<Result<string[]>> => {
+    if (!invoiceMatchPromise) {
+      invoiceMatchPromise = (async () => {
+        const [contactMatches, companyMatches] = await Promise.all([
+          query<Array<{ id: string }>>(() =>
+            supabase
+              .from("contacts")
+              .select("id")
+              .eq("tenant_id", tenantId)
+              .is("deleted_at", null)
+              .is("archived_at", null)
+              .ilike("name", singlePattern)
+              .order("name", { ascending: true })
+              .order("id", { ascending: true })
+              .limit(customerLimit),
+          ),
+          query<Array<{ id: string }>>(() =>
+            supabase
+              .from("companies")
+              .select("id")
+              .eq("tenant_id", tenantId)
+              .is("archived_at", null)
+              .ilike("name", singlePattern)
+              .order("name", { ascending: true })
+              .order("id", { ascending: true })
+              .limit(customerLimit),
+          ),
+        ]);
+        if (!contactMatches.ok) return contactMatches;
+        if (!companyMatches.ok) return companyMatches;
+        const invoiceFilters = [`number.ilike.${orPattern}`];
+        const contactIds = contactMatches.data.map((row) => row.id);
+        const companyIds = companyMatches.data.map((row) => row.id);
+        if (contactIds.length > 0) invoiceFilters.push(`contact_id.in.(${contactIds.join(",")})`);
+        if (companyIds.length > 0) invoiceFilters.push(`company_id.in.(${companyIds.join(",")})`);
+        const invoices = await query<Array<{ id: string }>>(() =>
+          supabase
+            .from("customer_invoices")
+            .select("id")
+            .eq("tenant_id", tenantId)
+            .or(invoiceFilters.join(","))
+            .order("issue_date", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(invoiceMatchLimit),
+        );
+        if (!invoices.ok) return invoices;
+        return { ok: true, data: invoices.data.map((row) => row.id) };
+      })();
+    }
+    return invoiceMatchPromise;
+  };
+
+  type PaymentSearchRow = {
+    id: string;
+    amount_cents: number | string;
+    paid_on: string;
+    method: string;
+    refunded_at?: string | null;
+    invoice:
+      | {
+          id: string;
+          number: string;
+          currency: string | null;
+          contact: Joined<{ name: string | null }>;
+          company: Joined<{ name: string | null }>;
+        }
+      | Array<{
+          id: string;
+          number: string;
+          currency: string | null;
+          contact: Joined<{ name: string | null }>;
+          company: Joined<{ name: string | null }>;
+        }>
+      | null;
+  };
+
+  const paymentSelect = (withRefund: boolean) =>
+    `id, amount_cents, paid_on, method${withRefund ? ", refunded_at" : ""}, invoice:customer_invoices!inner(id, number, currency, contact:contacts(name), company:companies(name))`;
+
+  const paymentItem = (row: PaymentSearchRow): RecordSearchItem | null => {
+    const invoice = one(row.invoice);
+    if (!invoice) return null;
+    const client = one(invoice.contact)?.name ?? one(invoice.company)?.name ?? null;
+    const detail = [client, formatDate(row.paid_on, timeZone), paymentMethodWords(row.method)]
+      .filter((part): part is string => Boolean(part))
+      .join(" · ");
+    return {
+      id: row.id,
+      title: invoice.number,
+      kind: "Payment",
+      status: row.refunded_at ? "Refunded" : null,
+      detail: detail || null,
+      money: money(row.amount_cents, invoice.currency),
+      href: `/payments/${row.id}`,
+    };
+  };
+
+  const refundItem = (row: PaymentSearchRow): RecordSearchItem | null => {
+    const invoice = one(row.invoice);
+    if (!invoice) return null;
+    const client = one(invoice.contact)?.name ?? one(invoice.company)?.name ?? null;
+    const refundDay = row.refunded_at ? String(row.refunded_at).slice(0, 10) : null;
+    return {
+      id: row.id,
+      title: invoice.number,
+      kind: "Refund",
+      status: "Refunded",
+      detail: datedDetail(client, refundDay, timeZone),
+      money: money(row.amount_cents, invoice.currency),
+      href: `/payments/${row.id}`,
+    };
+  };
 
   const definitions: GroupRead[] = [
     {
@@ -162,6 +285,7 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.name,
+                kind: "Company",
                 detail: [row.website, row.email].filter(Boolean).join(" · ") || null,
                 money: null,
                 href: `/companies/${row.id}`,
@@ -205,6 +329,7 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.name,
+                kind: "Contact",
                 detail: personDetail(row),
                 money: null,
                 href: `/contacts/${row.id}`,
@@ -248,6 +373,7 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.name,
+                kind: "Lead",
                 detail: personDetail(row),
                 money: null,
                 href: `/leads/${row.id}`,
@@ -322,6 +448,7 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.number,
+                kind: "Invoice",
                 detail: datedDetail(
                   one(row.contact)?.name ?? one(row.company)?.name ?? null,
                   row.issue_date,
@@ -368,6 +495,7 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.title,
+                kind: "Quote",
                 detail: datedDetail(one(row.contact)?.name ?? row.number, row.created_at, timeZone),
                 // A quote has no stored currency; its lines are in the business currency.
                 money: money(quoteTotalCents(row.lines), businessCurrency),
@@ -409,6 +537,7 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.paid_to,
+                kind: "Expense",
                 detail: datedDetail(categoryWords(row.category), row.spent_on, timeZone),
                 money: money(row.amount_cents, row.currency),
                 href: `/expenses?expense=${row.id}`,
@@ -423,80 +552,132 @@ export async function searchBusinessRecords(
       key: "payments",
       label: "Payments",
       read: async () => {
-        if (!hasQuotes) return { ok: true, data: { rows: [], total: 0 } };
-        const numberMatches = await query<Array<{ id: string }>>(() =>
-          supabase
-            .from("customer_invoices")
-            .select("id")
-            .eq("tenant_id", tenantId)
-            .ilike("number", singlePattern)
-            .order("issue_date", { ascending: false })
-            .order("id", { ascending: false })
-            .limit(customerLimit),
-        );
-        if (!numberMatches.ok) return numberMatches;
-        const invoiceIds = numberMatches.data.map((row) => row.id);
+        if (!hasQuotes || !showMoneyResults) return { ok: true, data: { rows: [], total: 0 } };
+        const refundReady = await refundRuleReady(supabase);
+        const select = paymentSelect(refundReady);
+        const invoiceIds = await matchedInvoiceIds();
+        if (!invoiceIds.ok) return invoiceIds;
         const filters = [`note.ilike.${orPattern}`];
-        if (invoiceIds.length > 0) filters.push(`invoice_id.in.(${invoiceIds.join(",")})`);
-        return query<{ rows: RecordSearchItem[]; total: number }>(async () => {
-          const request = supabase
-            .from("customer_invoice_payments")
-            .select(
-              "id, amount_cents, paid_on, invoice:customer_invoices!inner(id, number, currency, contact:contacts(name), company:companies(name))",
-              { count: "exact" },
+        const methods = recordPaymentMethodMatches(search);
+        if (methods.length > 0) filters.push(`method.in.(${methods.join(",")})`);
+        if (invoiceIds.data.length > 0) filters.push(`invoice_id.in.(${invoiceIds.data.join(",")})`);
+        const amountQuery = recordAmountQuery(search);
+        const [textResult, scanResult] = await Promise.all([
+          query<{ rows: PaymentSearchRow[]; total: number }>(async () => {
+            const { data, count, error } = await supabase
+              .from("customer_invoice_payments")
+              .select(select, { count: "exact" })
+              .eq("tenant_id", tenantId)
+              .or(filters.join(","))
+              .order("paid_on", { ascending: false })
+              .order("id", { ascending: false })
+              .limit(limit)
+              .returns<PaymentSearchRow[]>();
+            if (error) return { data: null, error };
+            return { data: { rows: data ?? [], total: count ?? 0 }, error: null };
+          }),
+          amountQuery
+            ? query<PaymentSearchRow[]>(async () => {
+                const { data, error } = await supabase
+                  .from("customer_invoice_payments")
+                  .select(select)
+                  .eq("tenant_id", tenantId)
+                  .order("paid_on", { ascending: false })
+                  .order("id", { ascending: false })
+                  .limit(RECORD_SEARCH_AMOUNT_SCAN_LIMIT)
+                  .returns<PaymentSearchRow[]>();
+                if (error) return { data: null, error };
+                return { data: data ?? [], error: null };
+              })
+            : Promise.resolve({ ok: true as const, data: [] as PaymentSearchRow[], error: null }),
+        ]);
+        if (!textResult.ok) return textResult;
+        if (!scanResult.ok) return scanResult;
+        const textRows = textResult.data.rows;
+        const seen = new Set(textRows.map((row) => row.id));
+        const amountRows = amountQuery
+          ? scanResult.data.filter(
+              (row) => !seen.has(row.id) && recordAmountMatches(row.amount_cents, search),
             )
-            .eq("tenant_id", tenantId)
-            .or(filters.join(","));
-          // Awaiting a PostgREST builder unwraps it to its response type; the
-          // builder is what comes back, so the cast restores it.
-          const filtered = refundFilter(await refundRuleReady(supabase), request);
-          const { data, count, error } = await filtered
-            .order("paid_on", { ascending: false })
-            .order("id", { ascending: false })
-            .limit(limit);
-          if (error) return { data: null, error };
-          const rows = (data ?? []) as Array<{
-            id: string;
-            amount_cents: number | string;
-            paid_on: string;
-            invoice:
-              | {
-                  id: string;
-                  number: string;
-                  currency: string | null;
-                  contact: Joined<{ name: string | null }>;
-                  company: Joined<{ name: string | null }>;
-                }
-              | Array<{
-                  id: string;
-                  number: string;
-                  currency: string | null;
-                  contact: Joined<{ name: string | null }>;
-                  company: Joined<{ name: string | null }>;
-                }>
-              | null;
-          }>;
-          return {
-            data: {
-              rows: rows.flatMap((row) => {
-                const invoice = one(row.invoice);
-                if (!invoice) return [];
-                const client = one(invoice.contact)?.name ?? one(invoice.company)?.name ?? null;
-                return [
-                  {
-                    id: row.id,
-                    title: invoice.number,
-                    detail: datedDetail(client, row.paid_on, timeZone),
-                    money: money(row.amount_cents, invoice.currency),
-                    href: `/invoices/${invoice.id}`,
-                  },
-                ];
+          : [];
+        const rows = [...textRows, ...amountRows]
+          .map(paymentItem)
+          .filter((item): item is RecordSearchItem => Boolean(item));
+        const exactTotal = Number(textResult.data.total ?? textRows.length);
+        const total = amountQuery ? Math.max(rows.length, exactTotal + amountRows.length) : exactTotal;
+        return {
+          ok: true,
+          data: { rows: sortRecordItems(rows, search).slice(0, limit), total },
+        };
+      },
+    },
+    {
+      key: "refunds",
+      label: "Refunds",
+      read: async () => {
+        if (!hasQuotes || !showMoneyResults) return { ok: true, data: { rows: [], total: 0 } };
+        if (!(await refundRuleReady(supabase))) return { ok: true, data: { rows: [], total: 0 } };
+        const select = paymentSelect(true);
+        const invoiceIds = await matchedInvoiceIds();
+        if (!invoiceIds.ok) return invoiceIds;
+        const filters: string[] = [];
+        if (invoiceIds.data.length > 0) filters.push(`invoice_id.in.(${invoiceIds.data.join(",")})`);
+        const amountQuery = recordAmountQuery(search);
+        const [textResult, scanResult] = await Promise.all([
+          filters.length > 0
+            ? query<{ rows: PaymentSearchRow[]; total: number }>(async () => {
+                const { data, count, error } = await supabase
+                  .from("customer_invoice_payments")
+                  .select(select, { count: "exact" })
+                  .eq("tenant_id", tenantId)
+                  .not("refunded_at", "is", null)
+                  .or(filters.join(","))
+                  .order("refunded_at", { ascending: false })
+                  .order("id", { ascending: false })
+                  .limit(limit)
+                  .returns<PaymentSearchRow[]>();
+                if (error) return { data: null, error };
+                return { data: { rows: data ?? [], total: count ?? 0 }, error: null };
+              })
+            : Promise.resolve({
+                ok: true as const,
+                data: { rows: [] as PaymentSearchRow[], total: 0 },
+                error: null,
               }),
-              total: count ?? 0,
-            },
-            error: null,
-          };
-        });
+          amountQuery
+            ? query<PaymentSearchRow[]>(async () => {
+                const { data, error } = await supabase
+                  .from("customer_invoice_payments")
+                  .select(select)
+                  .eq("tenant_id", tenantId)
+                  .not("refunded_at", "is", null)
+                  .order("refunded_at", { ascending: false })
+                  .order("id", { ascending: false })
+                  .limit(RECORD_SEARCH_AMOUNT_SCAN_LIMIT)
+                  .returns<PaymentSearchRow[]>();
+                if (error) return { data: null, error };
+                return { data: data ?? [], error: null };
+              })
+            : Promise.resolve({ ok: true as const, data: [] as PaymentSearchRow[], error: null }),
+        ]);
+        if (!textResult.ok) return textResult;
+        if (!scanResult.ok) return scanResult;
+        const textRows = textResult.data.rows;
+        const seen = new Set(textRows.map((row) => row.id));
+        const amountRows = amountQuery
+          ? scanResult.data.filter(
+              (row) => !seen.has(row.id) && recordAmountMatches(row.amount_cents, search),
+            )
+          : [];
+        const rows = [...textRows, ...amountRows]
+          .map(refundItem)
+          .filter((item): item is RecordSearchItem => Boolean(item));
+        const exactTotal = Number(textResult.data.total ?? textRows.length);
+        const total = amountQuery ? Math.max(rows.length, exactTotal + amountRows.length) : exactTotal;
+        return {
+          ok: true,
+          data: { rows: sortRecordItems(rows, search).slice(0, limit), total },
+        };
       },
     },
     {
@@ -532,6 +713,7 @@ export async function searchBusinessRecords(
                 return {
                   id: row.id,
                   title: row.name,
+                  kind: "Project",
                   detail: client ? `${client} · ${stage}` : stage,
                   money: money(row.value_cents, businessCurrency),
                   href: `/projects/${row.id}`,
@@ -548,7 +730,10 @@ export async function searchBusinessRecords(
   const enabled = definitions.filter((definition) => {
     if (definition.key === "contacts" || definition.key === "companies") return hasContacts;
     if (definition.key === "leads") return hasLeads;
-    if (definition.key === "invoices" || definition.key === "quotes" || definition.key === "payments") {
+    if (definition.key === "payments" || definition.key === "refunds") {
+      return hasQuotes && showMoneyResults;
+    }
+    if (definition.key === "invoices" || definition.key === "quotes") {
       return hasQuotes;
     }
     if (definition.key === "expenses") return hasExpenses;

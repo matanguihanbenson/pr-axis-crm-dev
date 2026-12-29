@@ -53,7 +53,12 @@ type ResultState = {
   response: RecordSearchResponse;
 };
 
-type PaletteRow = SearchPaletteItem & { money?: string | null; isSeeAll?: boolean };
+type PaletteRow = SearchPaletteItem & {
+  money?: string | null;
+  kind?: string;
+  status?: string | null;
+  isSeeAll?: boolean;
+};
 
 type PaletteSection = {
   key: string;
@@ -205,6 +210,8 @@ function GlobalSearchDialog({
       const rows: PaletteRow[] = group.items.map((item) => ({
         id: `record:${group.key}:${item.id}`,
         label: item.title,
+        kind: item.kind,
+        status: item.status ?? null,
         detail: item.detail ?? undefined,
         money: item.money,
         href: item.href,
@@ -398,8 +405,22 @@ function GlobalSearchDialog({
                             >
                               {item.label}
                             </span>
-                            {item.detail ? (
-                              <span className="truncate text-xs text-muted">{item.detail}</span>
+                            {item.kind || item.status || item.detail ? (
+                              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                                {item.kind ? (
+                                  <span className="shrink-0 rounded-control border border-hairline px-1.5 py-0.5 leading-4">
+                                    {item.kind}
+                                  </span>
+                                ) : null}
+                                {item.status ? (
+                                  <span className="shrink-0 rounded-control border border-hairline px-1.5 py-0.5 leading-4">
+                                    {item.status}
+                                  </span>
+                                ) : null}
+                                {item.detail ? (
+                                  <span className="truncate">{item.detail}</span>
+                                ) : null}
+                              </span>
                             ) : null}
                           </span>
                           {item.money ? (

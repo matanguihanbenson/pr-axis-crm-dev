@@ -19,6 +19,8 @@ export type SearchActionOptions = {
 
 type PageDefinition = {
   href: string;
+  /** The nav route that must exist for this page to be offered. */
+  route?: string;
   label: string;
   keywords: readonly string[];
 };
@@ -65,6 +67,32 @@ const PAGE_DEFINITIONS: readonly PageDefinition[] = [
     href: "/invoices",
     label: "Invoices",
     keywords: ["billing bills payments owed invoices"],
+  },
+  {
+    href: "/payments",
+    label: "Payments",
+    keywords: ["payments paid received money income transactions"],
+  },
+  {
+    href: "/refunds",
+    label: "Refunds",
+    keywords: ["refunds refunded money back returned"],
+  },
+  {
+    href: "/money-calendar",
+    label: "Money calendar",
+    keywords: ["money calendar cash flow daily income spending"],
+  },
+  {
+    href: "/coming-up",
+    label: "Coming up",
+    keywords: ["coming up expected in going out next 30 days money"],
+  },
+  {
+    href: "/reports?view=owed",
+    route: "/reports",
+    label: "Owed to you",
+    keywords: ["owed to you unpaid late overdue money receivables"],
   },
   {
     href: "/quotes",
@@ -172,12 +200,14 @@ const ACTION_DEFINITIONS: readonly ActionDefinition[] = [
 export function searchPageCommands(routes: readonly SearchRouteChoice[]): SearchPaletteItem[] {
   const byHref = new Map(routes.map((route) => [route.href, route]));
   return PAGE_DEFINITIONS.flatMap((definition) => {
-    const route = byHref.get(definition.href);
+    const routeHref = definition.route ?? definition.href;
+    const route = byHref.get(routeHref);
     if (!route) return [];
+    const keepRouteLabel = routeHref === definition.href;
     return [
       {
         id: `page:${definition.href}`,
-        label: route.label || definition.label,
+        label: keepRouteLabel ? route.label || definition.label : definition.label,
         href: definition.href,
         keywords: definition.keywords,
       },

@@ -8,6 +8,8 @@ export const RECORD_SEARCH_MIN = 2;
 export const RECORD_SEARCH_MAX_QUERY = 120;
 export const RECORD_SEARCH_GROUP_LIMIT = 3;
 export const RECORD_SEARCH_DEBOUNCE_MS = 250;
+/** How many newest payments an amount search can read before it filters them. */
+export const RECORD_SEARCH_AMOUNT_SCAN_LIMIT = 500;
 
 export const RECORD_SEARCH_PROMPT = "Type a name or a number.";
 export const RECORD_SEARCH_PLACEHOLDER =
@@ -39,12 +41,17 @@ export type RecordSearchGroupKey =
   | "quotes"
   | "expenses"
   | "payments"
+  | "refunds"
   | "leads"
   | "projects";
 
 export type RecordSearchItem = {
   id: string;
   title: string;
+  /** The plain word for what this result is, such as Payment or Invoice. */
+  kind: string;
+  /** A second plain word when it changes the meaning, such as Refunded. */
+  status?: string | null;
   /** The line that tells this record apart from the others. */
   detail: string | null;
   /** The amount in the business currency, ready to show. Null when hidden or none. */
@@ -108,5 +115,56 @@ export function recordSeeAllHref(key: RecordSearchGroupKey, query: string): stri
   if (key === "quotes") return `/quotes?q=${word}`;
   if (key === "expenses") return `/expenses?q=${word}`;
   if (key === "payments") return `/payments?q=${word}`;
+  if (key === "refunds") return "/refunds";
   return `/projects?q=${word}`;
+}
+
+/** The payment method words a search can match, keyed by the stored value. */
+const PAYMENT_METHOD_WORDS: ReadonlyArray<{ value: string; words: readonly string[] }> = [
+  { value: "bank_transfer", words: ["bank transfer", "bank", "transfer"] },
+  { value: "card", words: ["card", "cards"] },
+  { value: "cash", words: ["cash"] },
+  { value: "cheque", words: ["cheque", "check", "cheques", "checks"] },
+  { value: "other", words: ["other"] },
+];
+
+/** The stored methods a typed word names, such as bank for bank_transfer. */
+export function recordPaymentMethodMatches(rawQuery: string): string[] {
+  const word = rawQuery.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (word.length < 2) return [];
+  return PAYMENT_METHOD_WORDS.filter((method) =>
+    method.words.some((candidate) => candidate.includes(word)),
+  ).map((method) => method.value);
+}
+
+/**
+ * A typed amount in plain form, or null when the word is not an amount. It
+ * accepts a currency sign, commas and up to two decimal places, so 8000,
+ * 8,000, ₱8000 and 8000.00 all mean the same digits.
+ */
+export function recordAmountQuery(rawQuery: string): string | null {
+  const cleaned = rawQuery
+    .trim()
+    .replace(/[₱$€£¥₹]/g, "")
+    .replace(/[\s,]/g, "");
+  if (!/^\d+(?:\.\d{0,2})?$/.test(cleaned)) return null;
+  if (cleaned.replace(/[^\d]/g, "").length < 2) return null;
+  return cleaned;
+}
+
+/**
+ * True when the typed amount is in or near the stored cents. The comparison is
+ * on the plain major-unit span, so 8000 finds ₱8,000.00, ₱8,000.50 and
+ * ₱18,000.00, but not ₱800.00.
+ */
+export function recordAmountMatches(
+  amountCents: number | string | null | undefined,
+  rawQuery: string,
+): boolean {
+  const query = recordAmountQuery(rawQuery);
+  if (!query) return false;
+  const cents = Number(amountCents);
+  if (!Number.isFinite(cents) || cents <= 0) return false;
+  const amount = (Math.round(cents) / 100).toFixed(2);
+  return amount.includes(query);
 }

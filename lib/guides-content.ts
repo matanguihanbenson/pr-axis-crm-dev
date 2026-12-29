@@ -6349,23 +6349,27 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "What a job cost you",
     answer:
-      "**Expenses** is the page that records what you paid out, so a job shows what it really earned. Every row has a receipt and, when you pick one, the project or customer it belongs to. A card at the top shows where your money went, and a strip below shows four totals in the business currency.",
+      "**Expenses** is the page that records what you paid out, so a job shows what it really earned. Every row has a receipt and, when you pick one, the project or customer it belongs to. A card at the top shows where your money went, and a strip below shows five totals in the business currency.",
     steps: [
       {
         text: "Read **Where your money went** at the top of Expenses.",
         see: "It shows the total for this month, then the five categories that took the most money, biggest first. Each row gives the category, the amount and the share of the total, such as **Hosting and domains, $440, 39%**.\n\nPress a row to open the expenses in that category for the same month. The line above the list names the category, and **clear the category** shows every expense again. **Everything else** adds the categories after the top five, and shows only when more than five categories were used.\n\nWith **This month** chosen, one line compares this month's spending with last month, such as **$120 more than last month**, **$120 less than last month** or **The same as last month**. Press **Last month** to see last month's shape instead.\n\nOnly expenses in your business currency are counted. When an expense is in another currency, the card says so, such as **Expenses in EUR are not counted.** With no business currency set, the card reads **Set a business currency to see where your money went.** When nothing was spent in the range, it reads **No money came in or out in this range.**",
       },
       {
+        text: "When bills wait to be paid, read the **Not paid yet** card above the strip.",
+        see: "The card shows each bill with no paid day, earliest due day first, such as **Rent · ₱15,000.00 · 1 January** or **Rent · ₱15,000.00 · 1 January · 3 days late**. Press **Mark as paid** to pay a bill today. Read [[calendar-reviews/not-paid-yet]] for the card and its toasts.",
+      },
+      {
         text: "Open **Expenses** in the menu and read the strip below **Where your money went**.",
-        see: "Four numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, and **Recurring** with the count of repeat rules that still run and their value each month.",
+        see: "Five numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, **Recurring** with the count of repeat rules that still run and their value each month, and **Paid and not paid yet** with paid money plus the bills still waiting to be paid, and their count.",
       },
       {
         text: "Press one number in the strip to filter the list below.",
-        see: "The list shows only the expenses for that number, and the filter stays in the address so a reload keeps it. A line under the strip reads **Showing:** and the filter name, with a **clear the filter** link beside it. Press the same number again, or press **clear the filter**, to clear the filter.",
+        see: "The list shows only the expenses for that number, and the filter stays in the address so a reload keeps it. **Paid and not paid yet** shows paid expenses and the bills still waiting to be paid together. A line under the strip reads **Showing:** and the filter name, with a **clear the filter** link beside it. Press the same number again, or press **clear the filter**, to clear the filter.",
       },
       {
         text: "Read the strip when every number is zero, and press a zero number.",
-        see: "All four numbers still show. The list under the strip shows a plain empty line such as **No expenses this month.**, **No expenses last month.**, **No expenses are missing a receipt.** or **No repeat rules yet.** instead of a blank page.",
+        see: "All five numbers still show. The list under the strip shows a plain empty line such as **No expenses this month.**, **No expenses last month.**, **No expenses are missing a receipt.**, **No repeat rules yet.** or **No expense or bill yet.** instead of a blank page.",
       },
       {
         text: "Check the month numbers against your own day.",
@@ -6416,10 +6420,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If last month's copy did not arrive, the daily job has not run yet that day. It runs once a day, and the copy lands after it runs.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoice-page]] to record what a customer paid, then compare it with what the job cost.",
-    related: [],
+      "Read [[calendar-reviews/not-paid-yet]] for bills that wait to be paid, [[calendar-reviews/invoice-page]] to record what a customer paid, or [[reports/coming-up]] to see the bills due in the next 30 days.",
+    related: ["calendar-reviews/not-paid-yet", "calendar-reviews/invoice-page", "reports/coming-up"],
     source:
-      "app/(client)/expenses/page.tsx; app/(client)/expenses/actions.ts; components/client/expenses/ExpensesPanel.tsx; components/client/expenses/ExpenseShapeCard.tsx; components/client/expenses/ExpenseListSummary.tsx; lib/expenses.ts; lib/expense-shape.ts; lib/expense-list.ts; lib/report-kept.ts; lib/invoice-words.ts; lib/db/expenses.ts; supabase/migrations/20261223300000_expense_strip_totals.sql; lib/modules.ts; D-571; D-573",
+      "app/(client)/expenses/page.tsx; app/(client)/expenses/actions.ts; components/client/expenses/ExpensesPanel.tsx; components/client/expenses/ExpenseShapeCard.tsx; components/client/expenses/ExpenseListSummary.tsx; components/client/expenses/UnpaidBillsCard.tsx; lib/expenses.ts; lib/expense-shape.ts; lib/expense-list.ts; lib/unpaid-bills.ts; lib/report-kept.ts; lib/invoice-words.ts; lib/db/expenses.ts; supabase/migrations/20261223300000_expense_strip_totals.sql; supabase/migrations/20261228280000_expenses_paid_on.sql; lib/modules.ts; tests/expense-summary.test.mjs; D-571; D-573; D-676; D-677; D-679",
     labels: [
       "Expenses",
       "Add an expense",
@@ -6478,8 +6482,71 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Office",
       "Travel",
       "Other",
+      "Not paid yet",
+      "Bills with no paid day. They join your spending on the day you pay them.",
+      "Mark as paid",
+      "Paid and not paid yet",
+      "No expense or bill yet.",
     ],
-    routes: ["/expenses"],
+    routes: ["/expenses", "/coming-up"],
+  },
+  {
+    topic: "calendar-reviews",
+    slug: "not-paid-yet",
+    section: "Invoices",
+    title: "Bills not paid yet",
+    answer:
+      "**Not paid yet** is a card on **Expenses** for bills that have no paid day yet. It shows each bill with its amount and due day, adds a late mark after the day passes, and lets you mark the bill paid on the day you pay it.",
+    steps: [
+      {
+        text: "Open **Expenses** and read the **Not paid yet** card above the strip.",
+        see: "The card shows only when at least one bill has no paid day. Under the title, the line reads **Bills with no paid day. They join your spending on the day you pay them.** Each row reads like **Rent · ₱15,000.00 · 1 January**, and after the day passes it adds a late mark such as **1 day late** or **3 days late**. The name is the note when the bill has one, else who it is paid to, else **Bill**. Bills sit earliest due day first.",
+      },
+      {
+        text: "Press **Mark as paid** on a bill.",
+        see: "The button reads **Marking it paid...** while it saves, and a toast carries the same line. When the server confirms, a toast reads **Marked as paid** and the row leaves the card. The bill keeps its due day and takes today as its paid day, so a bill paid late still shows the day it was due. Only people who may change money see the button.",
+      },
+      {
+        text: "Read what a failed save shows.",
+        see: "A toast titled **It did not save.** names the reason, and the row stays on the card so you can press **Mark as paid** again.",
+      },
+      {
+        text: "Find the bill in the strip and the list below.",
+        see: "**Paid and not paid yet** adds paid money and the bills still waiting to be paid. Press it to see paid expenses and waiting bills in one list. The other strip numbers leave waiting bills out.",
+      },
+      {
+        text: "See which waiting bills come up soon.",
+        see: "A bill due in the next 30 days and still ahead shows in **going out** on **Coming up**. Once its day has passed, it stays in **Not paid yet** with its late mark and leaves **going out**. Read [[reports/coming-up]] for the rest of **Coming up**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Not paid yet** is missing, no bill is waiting to be paid. The card shows only when at least one bill has no paid day.",
+      "If a bill stays in the card after you paid it, the save did not finish. Press **Mark as paid** again.",
+      "If **Mark as paid** is missing, your role cannot change money.",
+      "If a late mark looks wrong, check the bill's due day in the business time zone. A bill due today has no late mark.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/expenses]] for the rest of **Expenses**, or [[reports/coming-up]] to see the bills due in the next 30 days.",
+    related: ["calendar-reviews/expenses", "reports/coming-up"],
+    source:
+      "app/(client)/expenses/page.tsx; components/client/expenses/UnpaidBillsCard.tsx; lib/unpaid-bills.ts; lib/db/expenses.ts; lib/expense-list.ts; lib/contact-money-with.ts; supabase/migrations/20261228280000_expenses_paid_on.sql; tests/expense-summary.test.mjs; owner request 28 Dec 2026; D-676; D-677; D-679",
+    labels: [
+      "Expenses",
+      "Not paid yet",
+      "Bills with no paid day. They join your spending on the day you pay them.",
+      "Mark as paid",
+      "Marking it paid...",
+      "Marked as paid",
+      "It did not save.",
+      "Bill",
+      "1 day late",
+      "days late",
+      "Where your money went",
+      "Paid and not paid yet",
+      "Coming up",
+      "going out",
+    ],
+    routes: ["/expenses", "/coming-up", "/reports"],
   },
   {
     topic: "calendar-reviews",
@@ -6514,8 +6581,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The block shows the same words the customer reads on the invoice link, with line breaks kept. It is hidden when no How to pay text is set.",
       },
       {
-        text: "Read **Recent activity** in the right column.",
-        see: "Up to eight entries, newest first, such as **Invoice created**, **Invoice sent**, **Invoice paid**, **Part payment recorded**, **Receipt sent**, **Reminder sent** and **Invoice cancelled**, each with who did it and its time. The card description also reads **Invoice history**. When there is nothing yet, it reads **Nothing has happened with this invoice yet.**",
+        text: "Read **What happened with this invoice** in the right column.",
+        see: "The card description reads **The invoice's own events, newest first.** Up to six entries show newest first, such as **Sent**, **Reminder sent** for the due day, **Paid**, **Part paid**, **Refunded** or **Cancelled**, with the day and who did it such as **by you**. A draft shows **Draft** and **Nothing has happened with this invoice yet.** When more than six entries exist, press **See all** with the count, such as **See all 8 events**, to open the full list page.",
       },
       {
         text: "Read the **Payment history** section under the total.",
@@ -6595,7 +6662,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Void this invoice** in **Actions** to close an invoice you will not collect.",
-        see: "A confirmation reads **Void this invoice?** and **Voiding closes the invoice and keeps it in the list. A void invoice cannot go back.** The state reads **Void** and **Recent activity** shows **Invoice cancelled** with who cancelled it and when.",
+        see: "A confirmation reads **Void this invoice?** and **Voiding closes the invoice and keeps it in the list. A void invoice cannot go back.** The state reads **Void** and **What happened with this invoice** shows **Cancelled** with who cancelled it and when.",
       },
       {
         text: "On a **Draft** invoice, press **Add tracked time** beside the business name to bill the hours logged for this customer.",
@@ -6642,15 +6709,21 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Amount paid",
       "Remaining balance",
       "Invoice history",
+      "What happened with this invoice",
+      "The invoice's own events, newest first.",
       "Nothing has happened with this invoice yet.",
+      "Draft",
+      "Sent",
+      "Reminder sent",
       "Invoice sent",
-      "Invoice marked paid",
-      "Invoice voided",
-      "Recent activity",
-      "Invoice created",
-      "Invoice paid",
-      "Part payment recorded",
-      "Invoice cancelled",
+      "Paid",
+      "Part paid",
+      "Refunded",
+      "Cancelled",
+      "by you",
+      "due day",
+      "See all",
+      "events",
       "Payment history",
       "Recorded by",
       "Team member",
@@ -8215,8 +8288,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Coming up** is missing, your role cannot see money, Quotes is off for the business, or the page could not read the records. Refresh the page to try again.",
     ],
     whatHappensNext:
-      "Read [[reports/reports-page]] for the rest of **Overview**, [[reports/send-a-reminder]] to nudge a late invoice on **Owed to you**, or [[calendar-reviews/expenses]] for **Not paid yet** and your spending.",
-    related: ["reports/reports-page", "reports/send-a-reminder", "calendar-reviews/invoices-page", "calendar-reviews/expenses"],
+      "Read [[reports/reports-page]] for the rest of **Overview**, [[reports/send-a-reminder]] to nudge a late invoice on **Owed to you**, [[calendar-reviews/not-paid-yet]] for bills that wait to be paid, or [[calendar-reviews/expenses]] for your spending.",
+    related: ["reports/reports-page", "reports/send-a-reminder", "calendar-reviews/not-paid-yet", "calendar-reviews/invoices-page", "calendar-reviews/expenses"],
     source:
       "app/(client)/reports/page.tsx; app/(client)/coming-up/page.tsx; components/client/reports/ComingUpCard.tsx; lib/reports-coming-up.ts; lib/db/reports-coming-up.ts; lib/modules.ts; lib/unpaid-bills.ts; components/client/expenses/UnpaidBillsCard.tsx; app/(client)/invoices/page.tsx; app/(client)/invoices/repeats/page.tsx; lib/payment-list.ts; tests/reports-coming-up.test.mjs; owner request 28 Dec 2026; D-672; D-674; D-675; D-676; D-677",
     labels: [
@@ -8466,7 +8539,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "When **Send a reminder** does not show, **Automatic reminders** is **Off** (set it on **Invoices**), the invoice is not late, nothing is still owed, or the client has no email address. Add an email to the contact first.",
       "If the reminder goes to the wrong address, open the contact and check its email. The reminder goes to the client's business email on the contact record.",
-      "If you set up email in **Settings**, **Email**, use your own domain for **Sending domain**. A free mailbox such as gmail.com cannot be verified for sending.",
+      "If you set up email in **Settings**, **Email**, set **Sending domain** to your own domain. A gmail.com address cannot be verified as a sending domain. A reminder itself sends from the platform sender, not from your own mailbox.",
       "If the toast reads **The reminder did not send.**, read the reason under it and press the button again when the cause is fixed. A client marked bounced or unsubscribed refuses plainly.",
     ],
     whatHappensNext:
