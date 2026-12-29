@@ -126,7 +126,7 @@ export async function getCustomerInvoiceForSend(
   tenantId: string,
   id: string,
 ): Promise<Result<CustomerInvoiceForSend | null>> {
-  const paymentColumns = await paymentsEmbed(admin);
+  const paymentColumns = await paymentsEmbed(admin, "amount_cents, created_at");
   const result = await query<SendRow | null>(() =>
     admin
       .from("customer_invoices")
@@ -333,7 +333,7 @@ export async function getCustomerInvoiceByToken(
   token: string,
 ): Promise<Result<CustomerInvoiceTokenView>> {
   if (!/^[0-9a-f]{32,64}$/i.test(token)) return { ok: true, data: EMPTY_VIEW };
-  const paymentColumns = await paymentsEmbed(admin);
+  const paymentColumns = await paymentsEmbed(admin, "amount_cents, paid_on, created_at");
   const row = await query<TokenRow | null>(() =>
     admin
       .from("customer_invoices")
