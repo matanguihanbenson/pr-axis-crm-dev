@@ -26,6 +26,7 @@ export const ACTIVITY_ACTIONS = [
   "quote.accepted",
   "quote.declined",
   "invoice.created",
+  "invoice.copied",
   "invoice.updated",
   "invoice.repeated",
   "invoice.sent",
@@ -165,6 +166,8 @@ function plainSentence(entry: ActivityWords, actor: string, label: string): stri
       return `${actor} declined quote ${label}.`;
     case "invoice.created":
       return `${actor} created invoice ${label}.`;
+    case "invoice.copied":
+      return `${actor} made a draft from invoice ${label}.`;
     case "invoice.updated":
       return `${actor} updated invoice ${label}.`;
     case "invoice.repeated":

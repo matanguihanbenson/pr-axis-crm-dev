@@ -11,6 +11,7 @@ import { InvoiceActionsCard } from "@/components/client/invoices/InvoiceActionsC
 import { DeletedRecordNotice } from "@/components/client/DeletedRecordNotice";
 import { DeleteRecordButton } from "@/components/client/DeleteRecordButton";
 import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkButton";
+import { CopyInvoiceButton } from "@/components/client/invoices/CopyInvoiceButton";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
@@ -244,6 +245,9 @@ export default async function InvoiceDetailPage({
       <PageHeader
         backHref="/invoices"
         breadcrumbs={[{ label: "Invoices", href: "/invoices" }, { label: data.number }]}
+        actions={
+          showMoney && canWrite ? <CopyInvoiceButton invoiceId={data.id} /> : undefined
+        }
       />
 
       <div className="space-y-4">

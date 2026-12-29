@@ -12,7 +12,9 @@ import {
   removeCustomerInvoiceFile,
 } from "@/lib/db/customer-invoice-files";
 import {
+  copyCustomerInvoice,
   createInvoiceFromQuote,
+  getCustomerInvoice,
   getInvoiceForQuote,
   recordCustomerInvoicePayment,
   removeCustomerInvoicePayment,
@@ -49,6 +51,7 @@ import {
   parseInvoicePaymentAmount,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
+import { INVOICE_COPY, invoiceCopyDates } from "@/lib/invoice-copy";
 import { INVOICE_RECEIPT } from "@/lib/invoice-receipt";
 import { sendCustomerInvoiceReceipt } from "@/lib/invoice-receipt-send";
 import { platformFromAddress } from "@/lib/mail/test-message";
@@ -704,5 +707,48 @@ export async function removeInvoicePaymentAction(
     return { error: null, state: result.data };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_PAYMENT.removeFailed, tenantId) };
+  }
+}
+
+/**
+ * A copy of an invoice, made as a fresh draft. The source stays exactly as it
+ * was; the new draft is opened so it can be changed before it is sent.
+ */
+export async function copyInvoiceAction(invoiceId: string): Promise<InvoiceActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
+
+    const source = await getCustomerInvoice(
+      supabase,
+      tenantId,
+      invoiceId,
+      todayIn(session.tenant.timezone ?? "Asia/Manila"),
+    );
+    if (!source.ok) return { error: await caught(source.error, INVOICE_COPY.failed, tenantId) };
+    if (!source.data) return { error: INVOICE_REFUSED.notFound };
+
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const dates = invoiceCopyDates(today, source.data.issueDate, source.data.dueDate);
+    const made = await copyCustomerInvoice(supabase, tenantId, invoiceId, dates);
+    if (!made.ok) return { error: await caught(made.error, INVOICE_COPY.failed, tenantId) };
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.copied",
+      targetType: "invoice",
+      targetLabel: source.data.number,
+      targetId: made.data.id,
+    });
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${made.data.id}`);
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null, id: made.data.id, number: made.data.number };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_COPY.failed, tenantId) };
   }
 }

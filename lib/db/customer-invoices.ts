@@ -574,6 +574,49 @@ export async function getInvoiceForQuote(
   };
 }
 
+/**
+ * A new draft invoice that copies the customer, lines, currency and note of
+ * another invoice. Paid state, reminders, sends, scheduled sends and repeats
+ * belong to their own rows or columns and stay behind.
+ */
+export async function copyCustomerInvoice(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string,
+  dates: { issueDate: string; dueDate: string },
+): Promise<Result<{ id: string; number: string }>> {
+  const made = await query<string>(async () => {
+    const { data, error } = await supabase.rpc("copy_customer_invoice", {
+      p_tenant: tenantId,
+      p_invoice: invoiceId,
+      p_issue_date: dates.issueDate,
+      p_due_date: dates.dueDate,
+    });
+    return { data: (data as string | null) ?? null, error };
+  });
+  if (!made.ok) return made;
+  if (!made.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: { stage: "invoice-copy", reason: "no-invoice-id" },
+      }),
+    };
+  }
+  const row = await query<{ number: string }[]>(
+    () =>
+      supabase
+        .from("customer_invoices")
+        .select("number")
+        .eq("tenant_id", tenantId)
+        .eq("id", made.data)
+        .limit(1),
+    "CRM_DATA_FAILED",
+  );
+  if (!row.ok) return row;
+  return { ok: true, data: { id: made.data, number: row.data[0]?.number ?? "" } };
+}
+
 export async function createInvoiceFromQuote(
   supabase: SupabaseClient,
   tenantId: string,
