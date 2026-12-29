@@ -19,6 +19,7 @@ import {
   findExpense,
   markExpensePaid,
   saveExpenseReceipt,
+  setExpenseRepeatPaused,
   setExpenseRepeatState,
   updateExpense,
 } from "@/lib/db/expenses";
@@ -28,8 +29,10 @@ import { dateInZone } from "@/lib/booking";
 import {
   EXPENSE,
   EXPENSE_CATEGORIES,
+  BILL_REPEAT,
   EXPENSE_REPEAT,
   EXPENSE_REPEAT_RULES,
+  billRepeatAnchor,
   expenseRepeatNextDue,
   isExpenseCategory,
   isExpenseRepeatRule,
@@ -51,6 +54,7 @@ const expenseSchema = z.object({
   contactId: z.string().uuid().nullable(),
   note: z.string().trim().max(1000).nullable(),
   repeatRule: z.enum(EXPENSE_REPEAT_RULES.map((rule) => rule.value) as [ExpenseRepeatRule, ...ExpenseRepeatRule[]]),
+  repeatDay: z.coerce.number().int().min(1).max(31).optional(),
 });
 
 export type ExpenseFormInput = {
@@ -63,6 +67,7 @@ export type ExpenseFormInput = {
   contactId: string | null;
   note: string;
   repeatRule: string;
+  repeatDay?: number;
   receipt: File | null;
 };
 
@@ -97,6 +102,7 @@ type Parsed = {
   contactId: string | null;
   note: string | null;
   repeatRule: ExpenseRepeatRule;
+  repeatAnchor: string | null;
 };
 
 function parse(input: ExpenseFormInput): { ok: true; data: Parsed } | { ok: false; error: string } {
@@ -116,6 +122,9 @@ function parse(input: ExpenseFormInput): { ok: true; data: Parsed } | { ok: fals
   if (amount.cents <= 0) return { ok: false, error: EXPENSE.badAmount };
   if (!isExpenseCategory(parsed.data.category)) return { ok: false, error: EXPENSE.badCategory };
   if (!isExpenseRepeatRule(parsed.data.repeatRule)) return { ok: false, error: EXPENSE.failed };
+  if (parsed.data.repeatRule !== "none" && parsed.data.repeatDay === undefined) {
+    return { ok: false, error: BILL_REPEAT.badDay };
+  }
   return {
     ok: true,
     data: {
@@ -128,6 +137,13 @@ function parse(input: ExpenseFormInput): { ok: true; data: Parsed } | { ok: fals
       contactId: parsed.data.contactId,
       note: parsed.data.note?.trim() ? parsed.data.note.trim() : null,
       repeatRule: parsed.data.repeatRule,
+      repeatAnchor:
+        parsed.data.repeatRule === "none"
+          ? null
+          : billRepeatAnchor(
+              parsed.data.spentOn,
+              parsed.data.repeatDay ?? Number(parsed.data.spentOn.slice(8, 10)),
+            ),
     },
   };
 }
@@ -234,7 +250,7 @@ export async function editExpenseAction(
           ? null
           : sameRule
             ? (existing.data.repeatAnchor ?? existing.data.spentOn)
-            : parsed.data.spentOn,
+            : (parsed.data.repeatAnchor ?? parsed.data.spentOn),
       repeatIndex: repeatRule === "none" || !sameRule ? 0 : existing.data.repeatIndex,
       repeatStoppedAt:
         repeatRule === "none" || !sameRule ? null : existing.data.repeatStoppedAt,
@@ -311,6 +327,57 @@ export async function setExpenseRepeatStateAction(
     return { error: null, nextDate: due ? due.date : undefined };
   } catch (cause) {
     return { error: await caught(cause, EXPENSE_REPEAT.stateFailed, tenantId) };
+  }
+}
+
+/** One press pauses a repeating bill or resumes it. A resume skips paused days. */
+export async function setBillRepeatPausedAction(
+  expenseId: string,
+  paused: boolean,
+  today: string,
+): Promise<{ error: string | null; nextDate?: string }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(expenseId).success) return { error: EXPENSE.notFound };
+    if (!z.string().regex(/^\d{4}-\d{2}-\d{2}$/).safeParse(today).success) {
+      return { error: BILL_REPEAT.stateFailed };
+    }
+
+    const existing = await findExpense(supabase, tenantId, expenseId);
+    if (!existing.ok) return { error: await caught(existing.error, BILL_REPEAT.stateFailed, tenantId) };
+    if (!existing.data) return { error: EXPENSE.notFound };
+    const expense = existing.data;
+    if (expense.repeatSourceId || expense.repeatRule === "none" || expense.repeatStoppedAt) {
+      return { error: BILL_REPEAT.stateFailed };
+    }
+
+    const anchor = expense.repeatAnchor ?? expense.spentOn;
+    const due = paused
+      ? null
+      : expenseRepeatNextDue(anchor, expense.repeatRule, expense.repeatIndex, today);
+    if (!paused && !due) return { error: BILL_REPEAT.stateFailed };
+
+    const saved = await setExpenseRepeatPaused(supabase, tenantId, expenseId, {
+      paused,
+      ...(due ? { anchor, index: due.index } : {}),
+    });
+    if (!saved.ok) return { error: await caught(saved.error, BILL_REPEAT.stateFailed, tenantId) };
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: paused ? "expense.repeat_paused" : "expense.repeat_resumed",
+      targetType: "expense",
+      targetLabel: expense.paidTo,
+      targetId: expenseId,
+    });
+
+    revalidatePath("/expenses");
+    return { error: null, nextDate: due ? due.date : undefined };
+  } catch (cause) {
+    return { error: await caught(cause, BILL_REPEAT.stateFailed, tenantId) };
   }
 }
 

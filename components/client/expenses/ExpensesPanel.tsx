@@ -24,8 +24,9 @@ import {
   EXPENSE,
   EXPENSE_CATEGORY_LABEL,
   EXPENSE_CATEGORY_OPTIONS,
+  BILL_REPEAT,
   EXPENSE_REPEAT,
-  EXPENSE_REPEAT_OPTIONS,
+  EXPENSE_REPEAT_RULES,
   expenseRepeatDayWords,
   expenseRepeatLine,
   expenseRepeatNextDate,
@@ -60,6 +61,7 @@ export function ExpensesPanel({
   contactsTotal,
   totalsLine,
   initialExpense = null,
+  initialRepeat = false,
 }: {
   canWrite: boolean;
   rows: Expense[];
@@ -79,10 +81,12 @@ export function ExpensesPanel({
   contactsTotal: number;
   totalsLine: string;
   initialExpense?: Expense | null;
+  /** The card's `Repeat this bill` press opens the form on a monthly rule. */
+  initialRepeat?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [open, setOpen] = useState(Boolean(initialExpense));
+  const [open, setOpen] = useState(Boolean(initialExpense) || initialRepeat);
   const [editing, setEditing] = useState<Expense | null>(initialExpense);
   const [spentOn, setSpentOn] = useState(initialExpense?.spentOn ?? today);
   const [paidTo, setPaidTo] = useState(initialExpense?.paidTo ?? "");
@@ -99,7 +103,14 @@ export function ExpensesPanel({
       ? initialExpense.repeatSourceId
         ? "none"
         : initialExpense.repeatRule
-      : "none",
+      : initialRepeat
+        ? "monthly"
+        : "none",
+  );
+  const [repeatDay, setRepeatDay] = useState<number>(
+    initialExpense
+      ? Number((initialExpense.repeatAnchor ?? initialExpense.spentOn).slice(8, 10))
+      : Number(today.slice(8, 10)),
   );
   const [repeatBusy, setRepeatBusy] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<File | null>(null);
@@ -165,6 +176,7 @@ export function ExpensesPanel({
     setContactId(NO_VALUE);
     setNote("");
     setRepeatRule("none");
+    setRepeatDay(Number(today.slice(8, 10)));
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -182,6 +194,7 @@ export function ExpensesPanel({
     setNote(expense.note ?? "");
     // A copy belongs to the repeat job, so it never carries a rule.
     setRepeatRule(expense.repeatSourceId ? "none" : expense.repeatRule);
+    setRepeatDay(Number((expense.repeatAnchor ?? expense.spentOn).slice(8, 10)));
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -200,6 +213,7 @@ export function ExpensesPanel({
       contactId: contactId === NO_VALUE ? null : contactId,
       note,
       repeatRule,
+      repeatDay,
       receipt,
     };
     try {
@@ -548,17 +562,49 @@ export function ExpensesPanel({
           {editing?.repeatSourceId ? (
             <p className="text-xs text-muted">{EXPENSE_REPEAT.fromRepeat}</p>
           ) : (
-            <div className="space-y-1">
-              <Select
-                label={EXPENSE_REPEAT.label}
-                value={repeatRule}
-                options={EXPENSE_REPEAT_OPTIONS}
-                onChange={(value) => {
-                  if (isExpenseRepeatRule(value)) setRepeatRule(value);
-                }}
-              />
-              <p className="text-xs text-muted">{EXPENSE_REPEAT.hint}</p>
-            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-ink">{BILL_REPEAT.control}</legend>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { value: "none" as const, label: EXPENSE_REPEAT_RULES[0].label },
+                  { value: "monthly" as const, label: BILL_REPEAT.monthly },
+                  { value: "quarterly" as const, label: BILL_REPEAT.quarterly },
+                  { value: "yearly" as const, label: BILL_REPEAT.yearly },
+                ].map((choice) => (
+                  <label
+                    key={choice.value}
+                    className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-3 text-sm ${
+                      repeatRule === choice.value
+                        ? "border-accent bg-surface text-ink"
+                        : "border-hairline text-muted"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="expense-repeat"
+                      value={choice.value}
+                      checked={repeatRule === choice.value}
+                      onChange={() => setRepeatRule(choice.value)}
+                      className="size-4 accent-accent"
+                    />
+                    {choice.label}
+                  </label>
+                ))}
+              </div>
+              {repeatRule !== "none" ? (
+                <Input
+                  label={BILL_REPEAT.day}
+                  value={String(repeatDay)}
+                  inputMode="numeric"
+                  maxLength={2}
+                  onChange={(event) => {
+                    const day = Number(event.target.value.replace(/[^0-9]/g, ""));
+                    setRepeatDay(Number.isFinite(day) && day >= 1 && day <= 31 ? day : 1);
+                  }}
+                />
+              ) : null}
+              <p className="text-xs text-muted">{BILL_REPEAT.note}</p>
+            </fieldset>
           )}
           <div className="space-y-1">
             <label className="text-sm font-medium text-ink" htmlFor="expense-receipt">

@@ -205,6 +205,64 @@ export function expenseRepeatNextDue(
   return { date, index: periods - 1 };
 }
 
+/**
+ * The next period that has no bill yet, so the card names the next one the job
+ * will add. A period the job already claimed stays out, even when its date is
+ * still ahead because the bill was placed a week early.
+ */
+export function billRepeatNextDate(
+  anchor: string,
+  rule: ExpenseRepeatRule,
+  index: number,
+  madePeriods: readonly string[],
+): string | null {
+  const step = EXPENSE_REPEAT_MONTHS[rule];
+  if (step === 0) return null;
+  let periods = Math.max(0, Math.trunc(index)) + 1;
+  for (let guard = 0; guard < 240; guard += 1) {
+    const date = repeatPeriod(anchor, periods * step);
+    if (!madePeriods.includes(date)) return date;
+    periods += 1;
+  }
+  return null;
+}
+
+/** The day a bill falls on inside the month it was entered in. */
+export function billRepeatAnchor(spentOn: string, day: number): string {
+  const [yearPart = "1970", monthPart = "01"] = spentOn.split("-");
+  const year = Number(yearPart);
+  const month = Number(monthPart);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const kept = Math.min(Math.max(1, Math.trunc(day)), lastDay);
+  return `${yearPart}-${monthPart}-${String(kept).padStart(2, "0")}`;
+}
+
+export const BILL_REPEAT = {
+  title: "Bills that repeat",
+  control: "Repeat this bill",
+  monthly: "Every month",
+  quarterly: "Every 3 months",
+  yearly: "Every year",
+  day: "Day it falls on",
+  nextOn: (day: string) => `next on ${day}`,
+  paused: "Paused",
+  pause: "Pause",
+  resume: "Resume",
+  stop: "Stop repeating",
+  open: "Open",
+  empty: "Nothing repeats yet.",
+  note: "The next bill is added a week before it is due.",
+  start: "Repeat a bill",
+  pauseToast: "Pausing the bill...",
+  resumeToast: "Resuming the bill...",
+  pausedToast: "Bill paused",
+  pausedDetail: "It adds no bill until you resume it.",
+  resumedToast: "Bill resumed",
+  resumedDetail: (day: string) => `The next bill is added for ${day}.`,
+  stateFailed: "The bill was not changed. Try again.",
+  badDay: "Choose a day from 1 to 31.",
+} as const;
+
 const REPEAT_MONTH_NAMES = [
   "January",
   "February",

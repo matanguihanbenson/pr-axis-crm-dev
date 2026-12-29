@@ -12,6 +12,7 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import {
   findExpense,
+  listBillRepeats,
   listExpenseMonthTotals,
   listExpenseMissingReceiptTotals,
   listExpenseRepeatRules,
@@ -20,6 +21,7 @@ import {
   listUnpaidBills,
 } from "@/lib/db/expenses";
 import { UnpaidBillsCard } from "@/components/client/expenses/UnpaidBillsCard";
+import { RepeatBillsCard } from "@/components/client/expenses/RepeatBillsCard";
 import { unpaidBillName } from "@/lib/unpaid-bills";
 import { todayIn } from "@/lib/db/quotes";
 import {
@@ -58,6 +60,7 @@ export default async function ExpensesPage({
     range?: string;
     category?: string;
     q?: string;
+    repeat?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -114,6 +117,7 @@ export default async function ExpensesPage({
     listExpenseMissingReceiptTotals(supabase, tenant.id),
     listExpenseRepeatRules(supabase, tenant.id),
     listUnpaidBills(supabase, tenant.id, today),
+    listBillRepeats(supabase, tenant.id),
     supabase
       .from("projects")
       .select("id, name", { count: "exact" })
@@ -128,7 +132,8 @@ export default async function ExpensesPage({
       .order("name", { ascending: true })
       .limit(EXPENSE_PICKER_LIMIT),
   ]);
-  const [expenses, summary, totals, missing, repeats, unpaid, projects, contacts] = zoom;
+  const [expenses, summary, totals, missing, repeats, unpaid, billRepeats, projects, contacts] =
+    zoom;
   if (!expenses.ok) {
     return (
       <PanelError
@@ -168,6 +173,11 @@ export default async function ExpensesPage({
   if (!unpaid.ok) {
     await logPageFailure(unpaid.error, { tenantId: tenant.id, module: "expenses" });
   }
+  if (!billRepeats.ok) {
+    await logPageFailure(billRepeats.error, { tenantId: tenant.id, module: "expenses" });
+  }
+  const canWrite = can(role, "settings.write");
+  const repeatStart = params.repeat === "monthly";
   const unpaidBills = unpaid.ok
     ? unpaid.data.map((bill) => ({
         id: bill.id,
@@ -244,9 +254,16 @@ export default async function ExpensesPage({
         <UnpaidBillsCard
           bills={unpaidBills}
           currency={tenant.currency_code ?? null}
-          canWrite={can(role, "settings.write")}
+          canWrite={canWrite}
           today={today}
         />
+        {canWrite ? (
+          <RepeatBillsCard
+            bills={billRepeats.ok ? billRepeats.data : []}
+            today={today}
+            canWrite={canWrite}
+          />
+        ) : null}
         <ExpenseListSummary
           summary={stripSummary}
           currency={currency}
@@ -270,7 +287,7 @@ export default async function ExpensesPage({
           </p>
         ) : null}
         <ExpensesPanel
-          canWrite={can(role, "settings.write")}
+          canWrite={canWrite}
           rows={expenses.data.rows}
           total={expenses.data.total}
           page={page}
@@ -291,6 +308,7 @@ export default async function ExpensesPage({
             currency,
           )}
           initialExpense={initialExpense}
+          initialRepeat={repeatStart}
         />
       </div>
     </>

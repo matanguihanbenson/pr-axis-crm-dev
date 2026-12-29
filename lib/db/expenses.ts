@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExpenseCategory, ExpenseRepeatRule } from "@/lib/expenses";
+import { billRepeatNextDate } from "@/lib/expenses";
 import { expenseStripMonths, type ExpenseStripFilter } from "@/lib/expense-list";
 import { AppError } from "@/lib/errors";
 import { escapeLikePattern } from "@/lib/utils/postgrest";
@@ -30,6 +31,7 @@ type ExpenseRow = {
   repeat_anchor: string | null;
   repeat_index: number | null;
   repeat_stopped_at: string | null;
+  repeat_paused_at: string | null;
   repeat_source_id: string | null;
   paid_on: string | null;
   project: Joined<{ name: string }>;
@@ -54,12 +56,24 @@ export type Expense = {
   repeatAnchor: string | null;
   repeatIndex: number;
   repeatStoppedAt: string | null;
+  repeatPausedAt: string | null;
   repeatSourceId: string | null;
   paidOn: string | null;
 };
 
+/** One repeating bill on the Expenses card. */
+export type BillRepeat = {
+  id: string;
+  paidTo: string;
+  amountCents: number;
+  currency: string;
+  rule: ExpenseRepeatRule;
+  nextDate: string;
+  paused: boolean;
+};
+
 const EXPENSE_SELECT =
-  "id, spent_on, paid_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_rule, repeat_anchor, repeat_index, repeat_stopped_at, repeat_source_id, project:projects(name), contact:contacts(name)";
+  "id, spent_on, paid_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_rule, repeat_anchor, repeat_index, repeat_stopped_at, repeat_paused_at, repeat_source_id, project:projects(name), contact:contacts(name)";
 
 function mapExpense(row: ExpenseRow): Expense {
   return {
@@ -80,6 +94,7 @@ function mapExpense(row: ExpenseRow): Expense {
     repeatAnchor: row.repeat_anchor ?? null,
     repeatIndex: Number(row.repeat_index ?? 0),
     repeatStoppedAt: row.repeat_stopped_at ?? null,
+    repeatPausedAt: row.repeat_paused_at ?? null,
     repeatSourceId: row.repeat_source_id ?? null,
     paidOn: row.paid_on ?? null,
   };
@@ -265,6 +280,108 @@ export async function listExpenseRepeatRules(
 }
 
 /**
+ * The active repeating bills and the next day each one will add a bill. The
+ * runs are read by id too, so a bill already placed for a future day keeps that
+ * day out of the card's next date.
+ */
+export async function listBillRepeats(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<BillRepeat[]>> {
+  const rows = await query<
+    Array<{
+      id: string;
+      paid_to: string;
+      amount_cents: number | string;
+      currency: string;
+      repeat_rule: ExpenseRepeatRule;
+      repeat_anchor: string | null;
+      repeat_index: number | null;
+      repeat_paused_at: string | null;
+      spent_on: string;
+    }>
+  >(() =>
+    supabase
+      .from("expenses")
+      .select(
+        "id, paid_to, amount_cents, currency, repeat_rule, repeat_anchor, repeat_index, repeat_paused_at, spent_on",
+      )
+      .eq("tenant_id", tenantId)
+      .neq("repeat_rule", "none")
+      .is("repeat_source_id", null)
+      .is("repeat_stopped_at", null)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(200),
+  );
+  if (!rows.ok) return rows;
+  if (rows.data.length === 0) return { ok: true, data: [] };
+
+  const ids = rows.data.map((row) => row.id);
+  const runs = await query<Array<{ expense_id: string; period_date: string }>>(() =>
+    supabase
+      .from("expense_repeat_runs")
+      .select("expense_id, period_date")
+      .eq("tenant_id", tenantId)
+      .in("expense_id", ids),
+  );
+  if (!runs.ok) return runs;
+
+  const made = new Map<string, string[]>();
+  for (const run of runs.data) {
+    const list = made.get(run.expense_id);
+    if (list) list.push(run.period_date);
+    else made.set(run.expense_id, [run.period_date]);
+  }
+
+  const bills: BillRepeat[] = [];
+  for (const row of rows.data) {
+    const nextDate = billRepeatNextDate(
+      row.repeat_anchor ?? row.spent_on,
+      row.repeat_rule,
+      Number(row.repeat_index ?? 0),
+      made.get(row.id) ?? [],
+    );
+    if (!nextDate) continue;
+    bills.push({
+      id: row.id,
+      paidTo: row.paid_to,
+      amountCents: Number(row.amount_cents),
+      currency: row.currency,
+      rule: row.repeat_rule,
+      nextDate,
+      paused: row.repeat_paused_at !== null,
+    });
+  }
+  return { ok: true, data: bills };
+}
+
+/** Pause or resume one repeating bill. A resume skips the days it was paused. */
+export async function setExpenseRepeatPaused(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+  input: { paused: boolean; anchor?: string; index?: number },
+): Promise<Result<null>> {
+  const patch: Record<string, unknown> = {
+    repeat_paused_at: input.paused ? new Date().toISOString() : null,
+  };
+  if (input.anchor !== undefined) patch.repeat_anchor = input.anchor;
+  if (input.index !== undefined) patch.repeat_index = Math.max(0, Math.trunc(input.index));
+  const saved = await query<{ id: string }[]>(() =>
+    supabase
+      .from("expenses")
+      .update(patch)
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .select("id"),
+  );
+  if (!saved.ok) return saved;
+  if (saved.data.length === 0) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: null };
+}
+
+/**
  * Every expense of one business, one page of the database at a time, for the
  * export. It stops on the first short page, so no row is silently left out.
  */
@@ -308,6 +425,7 @@ export async function createExpense(
     contactId: string | null;
     note: string | null;
     repeatRule: ExpenseRepeatRule;
+    repeatAnchor?: string | null;
     today: string;
   },
 ): Promise<Result<{ id: string }>> {
@@ -327,7 +445,8 @@ export async function createExpense(
         contact_id: input.contactId,
         note: input.note,
         repeat_rule: input.repeatRule,
-        repeat_anchor: input.repeatRule === "none" ? null : input.spentOn,
+        repeat_anchor:
+          input.repeatRule === "none" ? null : (input.repeatAnchor ?? input.spentOn),
         created_by: userId,
       })
       .select("id")

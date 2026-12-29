@@ -43,6 +43,8 @@ export const ACTIVITY_ACTIONS = [
   "expense.deleted",
   "expense.repeat_stopped",
   "expense.repeat_started",
+  "expense.repeat_paused",
+  "expense.repeat_resumed",
   "expense.repeat_failed",
   "team.invited",
   "team.joined",
@@ -193,6 +195,10 @@ function plainSentence(entry: ActivityWords, actor: string, label: string): stri
       return `${actor} stopped the repeat on the expense paid to ${label}.`;
     case "expense.repeat_started":
       return `${actor} started the repeat on the expense paid to ${label}.`;
+    case "expense.repeat_paused":
+      return `${actor} paused the repeating bill paid to ${label}.`;
+    case "expense.repeat_resumed":
+      return `${actor} resumed the repeating bill paid to ${label}.`;
     case "expense.repeat_failed":
       return `A repeat copy of the expense paid to ${label} could not be made. It is tried again on the next daily check.`;
     case "team.invited":
